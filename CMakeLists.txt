@@ -12,6 +12,8 @@ FetchContent_Declare(nvpro_core2
   SOURCE_SUBDIR cmake
 )
 FetchContent_MakeAvailable(nvpro_core2)
+set(NVPRO_CORE2_OUTPUT_DIR ${CMAKE_BINARY_DIR})
+set(NVPRO_CORE2_DOWNLOAD_DIR ${CMAKE_BINARY_DIR}/_downloaded_resources)
 include(${nvpro_core2_SOURCE_DIR}/cmake/Setup.cmake)
 
 add_executable(engine src/main.cpp)
