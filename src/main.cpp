@@ -67,11 +67,11 @@ public:
     m_samplerPool.init(app->getDevice());
     m_stagingUploader.init(&m_alloc, true);
 
-    VkCommandBuffer   cmd       = m_app->createTempCmdBuffer();
-    VkImageCreateInfo imageInfo = DEFAULT_VkImageCreateInfo;
-    imageInfo.extent            = {1, 1, 1};
-    imageInfo.format            = VK_FORMAT_R32G32B32A32_SFLOAT;
-    imageInfo.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    VkCommandBuffer   cmd          = m_app->createTempCmdBuffer();
+    VkImageCreateInfo imageInfo    = DEFAULT_VkImageCreateInfo;
+    imageInfo.extent               = {1, 1, 1};
+    imageInfo.format               = VK_FORMAT_R32G32B32A32_SFLOAT;
+    imageInfo.usage                = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
     std::array<float, 4> imageData = {0.46F, 0.72F, 0, 1};
 
     VkImageViewCreateInfo viewInfo = DEFAULT_VkImageViewCreateInfo;
