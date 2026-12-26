@@ -17,7 +17,6 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-
 #define VMA_IMPLEMENTATION
 
 #include <backends/imgui_impl_vulkan.h>
@@ -46,7 +45,6 @@ public:
     nvutils::ParameterRegistry* parameterRegistry{};
   };
 
-
   SampleElement(const Info& info)
       : m_info(info)
   {
@@ -68,7 +66,6 @@ public:
     NVVK_CHECK(m_alloc.init(allocatorInfo));
     m_samplerPool.init(app->getDevice());
     m_stagingUploader.init(&m_alloc, true);
-
 
     VkCommandBuffer   cmd       = m_app->createTempCmdBuffer();
     VkImageCreateInfo imageInfo = DEFAULT_VkImageCreateInfo;
@@ -196,7 +193,6 @@ private:
 
   VkDescriptorSet m_imguiImage{};
 };
-
 
 int main(int argc, char** argv)
 {
