@@ -17,9 +17,6 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-// This example demonstrates a minimal Vulkan application using the NVIDIA
-// Vulkan utility libraries. It creates a window displaying a single colored
-// pixel that animates through the HSV color space.
 
 #define VMA_IMPLEMENTATION
 
@@ -53,7 +50,6 @@ public:
   SampleElement(const Info& info)
       : m_info(info)
   {
-    // let's add a command-line option to toggle animation
     m_info.parameterRegistry->add({"animate"}, &m_animate);
   }
 
@@ -69,22 +65,20 @@ public:
         .instance       = app->getInstance(),
     };
 
-    // Initialize core components
     NVVK_CHECK(m_alloc.init(allocatorInfo));
     m_samplerPool.init(app->getDevice());
     m_stagingUploader.init(&m_alloc, true);
 
 
-    // Create a 1x1 Vulkan texture
     VkCommandBuffer   cmd       = m_app->createTempCmdBuffer();
     VkImageCreateInfo imageInfo = DEFAULT_VkImageCreateInfo;
     imageInfo.extent            = {1, 1, 1};
     imageInfo.format            = VK_FORMAT_R32G32B32A32_SFLOAT;
-    imageInfo.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;  // Added transfer dst bit
-    std::array<float, 4> imageData = {0.46F, 0.72F, 0, 1};                           // NVIDIA Green
+    imageInfo.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    std::array<float, 4> imageData = {0.46F, 0.72F, 0, 1};
 
     VkImageViewCreateInfo viewInfo = DEFAULT_VkImageViewCreateInfo;
-    viewInfo.components            = {.a = VK_COMPONENT_SWIZZLE_ONE};  // Force alpha to 1.0
+    viewInfo.components            = {.a = VK_COMPONENT_SWIZZLE_ONE};
     NVVK_CHECK(m_alloc.createImage(m_viewportImage, imageInfo, viewInfo));
     NVVK_CHECK(m_samplerPool.acquireSampler(m_viewportImage.descriptor.sampler));
 
@@ -92,18 +86,15 @@ public:
     NVVK_DBG_NAME(m_viewportImage.descriptor.imageView);
     NVVK_DBG_NAME(m_viewportImage.descriptor.sampler);
 
-    // upload image
     NVVK_CHECK(m_stagingUploader.appendImage(m_viewportImage, std::span<float>(imageData.data(), imageData.size()),
                                              VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL));
     m_stagingUploader.cmdUploadAppended(cmd);
     m_app->submitAndWaitTempCmdBuffer(cmd);
     m_stagingUploader.releaseStaging();
 
-    // Add image to ImGui, for display
     m_imguiImage = ImGui_ImplVulkan_AddTexture(m_viewportImage.descriptor.sampler, m_viewportImage.descriptor.imageView,
                                                VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 
-    // Init profiler with a single queue
     m_profilerTimeline = m_info.profilerManager->createTimeline({"graphics"});
     m_profilerGpuTimer.init(m_profilerTimeline, app->getDevice(), app->getPhysicalDevice(), app->getQueue(0).familyIndex, true);
   }
@@ -127,13 +118,11 @@ public:
     ImGui::Checkbox("Animated Viewport", &m_animate);
     ImGui::TextDisabled("%d FPS / %.3fms", static_cast<int>(ImGui::GetIO().Framerate), 1000.F / ImGui::GetIO().Framerate);
 
-    // Add window information
     const VkExtent2D& viewportSize = m_app->getViewportSize();
     ImGui::Text("Viewport Size: %d x %d", viewportSize.width, viewportSize.height);
 
     ImGui::End();
 
-    // Rendered image displayed fully in 'Viewport' window
     ImGui::Begin("Viewport");
     ImGui::Image((ImTextureID)m_imguiImage, ImGui::GetContentRegionAvail());
     ImGui::End();
@@ -159,7 +148,6 @@ public:
     }
   }
 
-  // Called if showMenu is true
   void onUIMenu() override
   {
     bool vsync = m_app->isVsync();
@@ -216,15 +204,12 @@ int main(int argc, char** argv)
   nvutils::ParameterRegistry parameterRegistry;
   nvutils::ParameterParser   parameterParser;
 
-  // setup sample element
   SampleElement::Info sampleInfo = {
       .profilerManager   = &profilerManager,
       .parameterRegistry = &parameterRegistry,
   };
   std::shared_ptr<SampleElement> sampleElement = std::make_shared<SampleElement>(sampleInfo);
 
-  // setup logger element, `true` means shown by default
-  // we add it early so outputs are captured early on, you might want to defer this to a later timer.
   std::shared_ptr<nvapp::ElementLogger> elementLogger = std::make_shared<nvapp::ElementLogger>(true);
   nvutils::Logger::getInstance().setLogCallback([&](nvutils::Logger::LogLevel logLevel, const std::string& text) {
     elementLogger->addLog(logLevel, "%s", text.c_str());
@@ -235,16 +220,12 @@ int main(int argc, char** argv)
       .deviceExtensions   = {{VK_KHR_SWAPCHAIN_EXTENSION_NAME}},
   };
 
-  // let's add a command-line option to enable/disable validation layers
   parameterRegistry.add({"validation"}, &vkSetup.enableValidationLayers);
   parameterRegistry.add({"verbose"}, &vkSetup.verbose);
-  // as well as an option to force the vulkan device based on canonical index
   parameterRegistry.add({"forcedevice"}, &vkSetup.forceGPU);
 
-  // add all parameters to the parser
   parameterParser.add(parameterRegistry);
 
-  // and then parse command line
   parameterParser.parse(argc, argv);
 
   nvvk::addSurfaceExtensions(vkSetup.instanceExtensions);
@@ -263,35 +244,27 @@ int main(int argc, char** argv)
   appInfo.physicalDevice = vkContext.getPhysicalDevice();
   appInfo.queues         = vkContext.getQueueInfos();
   appInfo.dockSetup      = [](ImGuiID viewportID) {
-    // right side panel container
     ImGuiID settingID = ImGui::DockBuilderSplitNode(viewportID, ImGuiDir_Right, 0.25F, nullptr, &viewportID);
     ImGui::DockBuilderDockWindow("Settings", settingID);
 
-    // bottom panel container
     ImGuiID loggerID = ImGui::DockBuilderSplitNode(viewportID, ImGuiDir_Down, 0.35F, nullptr, &viewportID);
     ImGui::DockBuilderDockWindow("Log", loggerID);
     ImGuiID profilerID = ImGui::DockBuilderSplitNode(loggerID, ImGuiDir_Right, 0.4F, nullptr, &loggerID);
     ImGui::DockBuilderDockWindow("Profiler", profilerID);
   };
 
-  // Create the application
   nvapp::Application app;
   app.init(appInfo);
 
-  // add the sample main element
   app.addElement(sampleElement);
   app.addElement(std::make_shared<nvapp::ElementDefaultWindowTitle>());
-  // add profiler element
   app.addElement(std::make_shared<nvapp::ElementProfiler>(&profilerManager));
-  // add logger element
   app.addElement(elementLogger);
 
   LOGI("%s", "Wohoo let's run this sample!\n");
 
-  // enter the main loop
   app.run();
 
-  // Cleanup in reverse order
   app.deinit();
   vkContext.deinit();
 
