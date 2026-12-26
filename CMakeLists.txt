@@ -5,6 +5,8 @@ project(engine LANGUAGES C CXX)
 option(NVPRO2_ENABLE_nvgl "" OFF)
 option(NVPRO2_ENABLE_nvgpu_monitor "" OFF)
 
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+
 include(FetchContent)
 FetchContent_Declare(nvpro_core2
   URL https://github.com/nvpro-samples/nvpro_core2/archive/ae972e7d7d18aa6bfa1955ba2b72266f0147edbe.tar.gz
