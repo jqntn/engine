@@ -1,6 +1,6 @@
 # engine
 
-Requires Visual Studio 2026 with the "Desktop development with C++" workload and the Vulkan SDK 1.4.341+. Everything else is fetched and built by CMake.
+Requires Visual Studio 2026 with the "Desktop development with C++" workload and the Vulkan SDK 1.4.341+.
 
 ```sh
 winget install KhronosGroup.VulkanSDK
