@@ -35,6 +35,7 @@
 #include <nvvk/staging.hpp>
 #include <nvvk/profiler_vk.hpp>
 #include <nvutils/parameter_parser.hpp>
+#include <GLFW/glfw3.h>
 
 class SampleElement : public nvapp::IAppElement
 {
@@ -234,6 +235,7 @@ int main(int argc, char** argv)
 
   nvapp::ApplicationCreateInfo appInfo;
   appInfo.name           = "engine";
+  appInfo.windowSize     = {1280, 720};
   appInfo.useMenu        = true;
   appInfo.instance       = vkContext.getInstance();
   appInfo.device         = vkContext.getDevice();
@@ -249,8 +251,13 @@ int main(int argc, char** argv)
     ImGui::DockBuilderDockWindow("Profiler", profilerID);
   };
 
+  glfwInit();
+  glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
+
   nvapp::Application app;
   app.init(appInfo);
+  glfwMaximizeWindow(app.getWindowHandle());
+  glfwShowWindow(app.getWindowHandle());
 
   app.addElement(sampleElement);
   app.addElement(std::make_shared<nvapp::ElementDefaultWindowTitle>());
