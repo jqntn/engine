@@ -237,7 +237,7 @@ int main(int argc, char** argv)
   }
 
   nvapp::ApplicationCreateInfo appInfo;
-  appInfo.name           = "The Empty Example";
+  appInfo.name           = "engine";
   appInfo.useMenu        = true;
   appInfo.instance       = vkContext.getInstance();
   appInfo.device         = vkContext.getDevice();
