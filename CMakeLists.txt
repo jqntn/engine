@@ -16,7 +16,11 @@ set(NVPRO_CORE2_OUTPUT_DIR ${CMAKE_BINARY_DIR})
 set(NVPRO_CORE2_DOWNLOAD_DIR ${CMAKE_BINARY_DIR}/_downloaded_resources)
 include(${nvpro_core2_SOURCE_DIR}/cmake/Setup.cmake)
 
-add_executable(engine src/main.cpp)
+set(SOURCE_FILES
+  src/main.cpp
+)
+
+add_executable(engine ${SOURCE_FILES})
 set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT engine)
 target_link_libraries(engine PRIVATE nvpro2::nvapp)
 add_project_definitions(engine)
