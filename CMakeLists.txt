@@ -1,8 +1,23 @@
 cmake_minimum_required(VERSION 4.2)
 
-project(engine LANGUAGES CXX)
+project(engine LANGUAGES C CXX)
 
 set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
+option(NVPRO2_ENABLE_nvgl "" OFF)
+option(NVPRO2_ENABLE_nvgpu_monitor "" OFF)
+
+include(FetchContent)
+FetchContent_Declare(nvpro_core2
+  URL https://github.com/nvpro-samples/nvpro_core2/archive/ae972e7d7d18aa6bfa1955ba2b72266f0147edbe.tar.gz
+  URL_HASH SHA256=eac0d687e3305348c3dba23c8dec79b9a66624ed0be7c2c5837f0bf5e07b051e
+  SOURCE_SUBDIR cmake
+)
+FetchContent_MakeAvailable(nvpro_core2)
+include(${nvpro_core2_SOURCE_DIR}/cmake/Setup.cmake)
+
 add_executable(engine src/main.cpp)
 target_compile_features(engine PRIVATE cxx_std_20)
+target_link_libraries(engine PRIVATE nvpro2::nvapp)
+add_project_definitions(engine)
+copy_to_runtime_and_install(engine AUTO)
