@@ -74,13 +74,6 @@ public:
     m_samplerPool.init(app->getDevice());
     m_stagingUploader.init(&m_alloc, true);
 
-#if 0
-    // VMA might report memory leaks for example:
-    // "UNFREED ALLOCATION; Offset: 1158736; Size: 16; UserData: 0000000000000000; Name: allocID: 45; Type: BUFFER; Usage: 131107"
-    // Then look for the leak name: "allocID: 45" and feed that ID to the following function.
-    m_alloc.setLeakID(45);
-    // You should get a breakpoint at the creation of the resource that was leaked.
-#endif
 
     // Create a 1x1 Vulkan texture
     VkCommandBuffer   cmd       = m_app->createTempCmdBuffer();
