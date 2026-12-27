@@ -39,6 +39,7 @@ compile_slang("${SHADER_FILES}" "${CMAKE_BINARY_DIR}/_autogen"
 )
 
 add_executable(engine ${SOURCE_FILES} ${SHADER_FILES} ${SHADER_HEADERS})
+set_target_properties(engine PROPERTIES OUTPUT_NAME pathtracer)
 set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT engine)
 target_include_directories(engine PRIVATE ${CMAKE_SOURCE_DIR}/third_party/vk_raytracing_tutorial_KHR ${CMAKE_BINARY_DIR})
 target_link_libraries(engine PRIVATE
