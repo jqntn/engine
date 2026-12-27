@@ -61,6 +61,7 @@
 
 // nvpro_core2 utilities kept minimal on purpose
 #include "nvshaders/bsdf_functions.h.slang"    // bsdfEvaluateSimple, bsdfSampleSimple, DIRAC
+#include "nvshaders/gltf_vertex_access.h.slang"
 #include "nvshaders/random.h.slang"            // rand(), xxhash32
 #include "nvshaders/sky_functions.h.slang"   // evalSimpleSky
 
@@ -118,16 +119,16 @@ struct DirectLight
 //-----------------------------------------------------------------------
 // Uses the simplified BSDF in bsdf_functions.h.slang (metallic-roughness, no textures).
 // vk_gltf_renderer uses the full glTF BSDF with texture fetches instead.
-PbrMaterial pbrMaterialFromGltf(GltfMetallicRoughness material, HitState hit, float metallicOverride, float roughnessOverride)
+PbrMaterial pbrMaterialFromGltf(GltfShadeMaterial material, HitState hit, float metallicOverride, float roughnessOverride)
 {
-  float metallic  = material.metallicFactor;
-  float roughness = max(0.0001f, material.roughnessFactor);  // Clamped to avoid divisions by zero
+  float metallic  = material.pbrMetallicFactor;
+  float roughness = max(0.0001f, material.pbrRoughnessFactor);  // Clamped to avoid divisions by zero
   // Apply material overrides from push constants (for debugging/experimentation)
   if(metallicOverride >= 0.0)
     metallic = metallicOverride;
   if(roughnessOverride >= 0.0)
     roughness = roughnessOverride;
-  PbrMaterial mat        = defaultPbrMaterial(material.baseColorFactor.xyz, metallic, roughness, hit.nrm, hit.geonrm);
+  PbrMaterial mat        = defaultPbrMaterial(material.pbrBaseColorFactor.xyz, metallic, roughness, hit.nrm, hit.geonrm);
   float       roughness2 = max(roughness * roughness, MICROFACET_MIN_ROUGHNESS);
   mat.roughness          = float2(roughness2);
   return mat;
@@ -188,7 +189,7 @@ struct HitPayload
 //-----------------------------------------------------------------------
 // Return hit position, normal and geometric normal in world space
 // This function transforms object-space intersection data to world-space shading data
-HitState getHitState(const GltfMesh mesh, float2 barycentricCoords, float4x3 worldToObject4x3, float4x3 objectToWorld4x3, int triID, float3 worldRayDirection)
+HitState getHitState(const GltfRenderPrimitive mesh, float2 barycentricCoords, float4x3 worldToObject4x3, float4x3 objectToWorld4x3, int triID, float3 worldRayDirection)
 {
   HitState hit;
 
@@ -199,21 +200,21 @@ HitState getHitState(const GltfMesh mesh, float2 barycentricCoords, float4x3 wor
 
 
   // Get triangle vertex indices
-  int3 indices = getTriangleIndices(mesh.gltfBuffer, mesh.triMesh, triID);
+  int3 indices = getTriangleIndices(mesh, triID);
 
   // Interpolate vertex positions and transform to world space
-  float3 pos0   = getAttribute<float3>(mesh.gltfBuffer, mesh.triMesh.positions, indices.x);
-  float3 pos1   = getAttribute<float3>(mesh.gltfBuffer, mesh.triMesh.positions, indices.y);
-  float3 pos2   = getAttribute<float3>(mesh.gltfBuffer, mesh.triMesh.positions, indices.z);
+  float3 pos0   = getVertexPosition(mesh, indices.x);
+  float3 pos1   = getVertexPosition(mesh, indices.y);
+  float3 pos2   = getVertexPosition(mesh, indices.z);
   float3 posObj = interpolateBarycentric(pos0, pos1, pos2, barycentrics);
   hit.pos       = float3(mul(float4(posObj, 1.0), objectToWorld4x3));
 
 
   // Interpolate vertex normals and transform to world space
   // Note: normals are transformed using the inverse-transpose matrix
-  float3 nrm0   = getAttribute<float3>(mesh.gltfBuffer, mesh.triMesh.normals, indices.x);
-  float3 nrm1   = getAttribute<float3>(mesh.gltfBuffer, mesh.triMesh.normals, indices.y);
-  float3 nrm2   = getAttribute<float3>(mesh.gltfBuffer, mesh.triMesh.normals, indices.z);
+  float3 nrm0   = getVertexNormal(mesh, indices.x);
+  float3 nrm1   = getVertexNormal(mesh, indices.y);
+  float3 nrm2   = getVertexNormal(mesh, indices.z);
   float3 nrmObj = normalize(interpolateBarycentric(nrm0, nrm1, nrm2, barycentrics));
   hit.nrm       = normalize(mul(worldToObject4x3, nrmObj).xyz);
 
@@ -286,10 +287,7 @@ void traceRay(RayDesc ray, inout HitPayload payload)
     int      instanceIndex     = q.CommittedInstanceIndex();         // Instance index in scene
 
     // Retrieve scene data structures for the hit geometry
-    GltfSceneInfo         sceneInfo = pushConst.sceneInfoAddress[0];
-    GltfInstance          instance  = sceneInfo.instances[instanceIndex];           // Instance data
-    GltfMesh              mesh      = sceneInfo.meshes[instance.meshIndex];         // Mesh geometry
-    GltfMetallicRoughness material  = sceneInfo.materials[instance.materialIndex];  // Material properties
+    GltfRenderPrimitive mesh = pushConst.gltfScene.renderPrimitives[meshID];  // Mesh geometry
 
     // Convert built-in barycentric coordinates to full barycentric coordinates
     const float3 barycentrics =
@@ -394,8 +392,8 @@ float3 pathTrace(RayDesc ray, inout uint seed)
     //-----------------------------------------------------------------------
     // STEP 3: Retrieve hit material and build PbrMaterial for BSDF
     //-----------------------------------------------------------------------
-    GltfInstance          instance = sceneInfo.instances[payload.instanceIndex];
-    GltfMetallicRoughness material = sceneInfo.materials[instance.materialIndex];
+    int               materialID = pushConst.gltfScene.renderNodes[payload.instanceIndex].materialID;
+    GltfShadeMaterial material   = pushConst.gltfScene.materials[materialID];
 
     PbrMaterial pbrMat = pbrMaterialFromGltf(material, payload.hit, pushConst.metallicRoughnessOverride.x,
                                              pushConst.metallicRoughnessOverride.y);

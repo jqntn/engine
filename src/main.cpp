@@ -37,11 +37,15 @@
 #include "_autogen/ray_query.slang.h"
 
 #include "common/rt_base.hpp"
+#undef TINYGLTF_IMPLEMENTATION
 
 #include <GLFW/glfw3.h>
 #include <nvapp/elem_logger.hpp>
 #include <nvapp/elem_profiler.hpp>
 #include <nvvk/profiler_vk.hpp>
+#include <nvvkgltf/scene.hpp>
+#include <nvvkgltf/scene_rtx.hpp>
+#include <nvvkgltf/scene_vk.hpp>
 
 class Rt16RayQuery : public RtBase
 {
@@ -101,44 +105,95 @@ public:
     }
   }
 
+  void sampleDestroy() override
+  {
+    m_sceneRtx.deinit();
+    m_sceneVk.deinit();
+  }
+
+  static void addMesh(tinygltf::Model& model, const nvutils::PrimitiveMesh& mesh, const glm::mat4& transform, int material)
+  {
+    const auto vertices  = std::as_bytes(std::span(mesh.vertices));
+    const auto triangles = std::as_bytes(std::span(mesh.triangles));
+
+    tinygltf::Buffer& buffer = model.buffers.emplace_back();
+    buffer.data.resize(vertices.size() + triangles.size());
+    memcpy(buffer.data.data(), vertices.data(), vertices.size());
+    memcpy(buffer.data.data() + vertices.size(), triangles.data(), triangles.size());
+
+    auto addAccessor = [&](size_t offset, size_t end, size_t stride, size_t count, int componentType, int type) {
+      tinygltf::BufferView& view = model.bufferViews.emplace_back();
+      view.buffer                = static_cast<int>(model.buffers.size()) - 1;
+      view.byteOffset            = offset;
+      view.byteLength            = end - offset;
+      view.byteStride            = stride;
+
+      tinygltf::Accessor& accessor = model.accessors.emplace_back();
+      accessor.bufferView          = static_cast<int>(model.bufferViews.size()) - 1;
+      accessor.componentType       = componentType;
+      accessor.count               = count;
+      accessor.type                = type;
+      return static_cast<int>(model.accessors.size()) - 1;
+    };
+    auto addAttribute = [&](size_t offset, int type) {
+      return addAccessor(offset, vertices.size(), sizeof(nvutils::PrimitiveVertex), mesh.vertices.size(),
+                         TINYGLTF_COMPONENT_TYPE_FLOAT, type);
+    };
+
+    tinygltf::Primitive primitive;
+    primitive.mode                     = TINYGLTF_MODE_TRIANGLES;
+    primitive.material                 = material;
+    primitive.attributes["POSITION"]   = addAttribute(offsetof(nvutils::PrimitiveVertex, pos), TINYGLTF_TYPE_VEC3);
+    primitive.attributes["NORMAL"]     = addAttribute(offsetof(nvutils::PrimitiveVertex, nrm), TINYGLTF_TYPE_VEC3);
+    primitive.attributes["TEXCOORD_0"] = addAttribute(offsetof(nvutils::PrimitiveVertex, tex), TINYGLTF_TYPE_VEC2);
+    primitive.indices                  = addAccessor(vertices.size(), buffer.data.size(), 0, mesh.triangles.size() * 3,
+                                                     TINYGLTF_COMPONENT_TYPE_UNSIGNED_INT, TINYGLTF_TYPE_SCALAR);
+    model.meshes.emplace_back().primitives.push_back(primitive);
+
+    tinygltf::Node& node = model.nodes.emplace_back();
+    node.mesh            = static_cast<int>(model.meshes.size()) - 1;
+    node.matrix.assign(glm::value_ptr(transform), glm::value_ptr(transform) + 16);
+    model.scenes[std::max(model.defaultScene, 0)].nodes.push_back(static_cast<int>(model.nodes.size()) - 1);
+  }
+
+  static void addMaterial(tinygltf::Model& model, const std::vector<double>& baseColor, double metallic, double roughness)
+  {
+    tinygltf::PbrMetallicRoughness& pbr = model.materials.emplace_back().pbrMetallicRoughness;
+    pbr.baseColorFactor                 = baseColor;
+    pbr.metallicFactor                  = metallic;
+    pbr.roughnessFactor                 = roughness;
+  }
+
   void createScene() override
   {
     SCOPED_TIMER(__FUNCTION__);
 
-    nvutils::PrimitiveMesh cube   = nvutils::createCube();
-    nvutils::PrimitiveMesh sphere = nvutils::createSphereUv(10, 10);
-    nvsamples::primitiveMeshToResource(m_sceneResource, m_stagingUploader, cube);
-    nvsamples::primitiveMeshToResource(m_sceneResource, m_stagingUploader, sphere);
-    m_sceneResource.instances = {{
-                                     .transform     = glm::scale(glm::mat4(1), glm::vec3(10.0f, 0.01f, 10.0f)),
-                                     .materialIndex = 1,
-                                     .meshIndex     = 0,
-                                 },
-                                 {
-                                     .transform = glm::scale(glm::translate(glm::mat4(1), glm::vec3(1.5f, 0.5f, 0.0f)),
-                                                             glm::vec3(0.1f, 0.1f, 0.1f)),
-                                     .materialIndex = 2,
-                                     .meshIndex     = 1,
-                                 }};
-
+    if(!m_scene.load(nvutils::findFile("meet_mat.glb", nvsamples::getResourcesDirs())))
     {
-      tinygltf::Model meetMat = nvsamples::loadGltfResources(nvutils::findFile("meet_mat.glb", nvsamples::getResourcesDirs()));
-
-      const bool importAllInstances = true;
-      nvsamples::importGltfData(m_sceneResource, meetMat, m_stagingUploader, importAllInstances);
+      m_scene.getModel().scenes.emplace_back();
     }
+    tinygltf::Model model = std::move(m_scene.getModel());
 
-    m_sceneResource.materials = {
-        {.baseColorFactor = glm::vec4(0.8f, 1.0f, 0.6f, 1.0f), .metallicFactor = 0.5f, .roughnessFactor = 0.5f},
-        {.baseColorFactor = glm::vec4(0.8f, 0.8f, 0.8f, 1.0f), .metallicFactor = 0.5f, .roughnessFactor = 0.05f},
-        {.baseColorFactor = glm::vec4(0.8f, 0.2f, 0.2f, 1.0f), .metallicFactor = 0.05f, .roughnessFactor = 0.95f},
-    };
+    addMesh(model, nvutils::createCube(), glm::scale(glm::mat4(1), glm::vec3(10.0f, 0.01f, 10.0f)), 1);
+    addMesh(model, nvutils::createSphereUv(10, 10),
+            glm::scale(glm::translate(glm::mat4(1), glm::vec3(1.5f, 0.5f, 0.0f)), glm::vec3(0.1f, 0.1f, 0.1f)), 2);
 
-    nvsamples::createGltfSceneInfoBuffer(m_sceneResource, m_stagingUploader);
+    model.materials.clear();
+    addMaterial(model, {0.8, 1.0, 0.6, 1.0}, 0.5, 0.5);
+    addMaterial(model, {0.8, 0.8, 0.8, 1.0}, 0.5, 0.05);
+    addMaterial(model, {0.8, 0.2, 0.2, 1.0}, 0.05, 0.95);
+
+    m_scene.takeModel(std::move(model));
+    m_sceneVk.init(&m_allocator, &m_samplerPool);
 
     VkCommandBuffer cmd = m_app->createTempCmdBuffer();
+    m_sceneVk.create(cmd, m_stagingUploader, m_scene);
     m_stagingUploader.cmdUploadAppended(cmd);
     m_app->submitAndWaitTempCmdBuffer(cmd);
+
+    NVVK_CHECK(m_allocator.createBuffer(m_sceneResource.bSceneInfo, sizeof(shaderio::GltfSceneInfo),
+                                        VK_BUFFER_USAGE_2_UNIFORM_BUFFER_BIT | VK_BUFFER_USAGE_2_TRANSFER_DST_BIT));
+    NVVK_DBG_NAME(m_sceneResource.bSceneInfo.buffer);
 
     m_cameraManip->setCamera(
         {{-1.8179423, 1.0988777, 2.4955902}, {0.15707326, 0.9963042, 0.089965165}, {0, 1, 0}, {60}, {0.01, 100}});
@@ -150,6 +205,32 @@ public:
     m_sceneResource.sceneInfo.punctualLights[0].intensity = 50.0f;
     m_sceneResource.sceneInfo.punctualLights[0].type      = shaderio::GltfLightType::eSpot;
     m_sceneResource.sceneInfo.backgroundColor             = {0.03f, 0.03f, 0.03f};
+  }
+
+  void createBottomLevelAS() override
+  {
+    SCOPED_TIMER(__FUNCTION__);
+
+    m_sceneRtx.init(&m_allocator);
+    m_sceneRtx.createBottomLevelAccelerationStructure(m_scene, m_sceneVk, VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT_KHR);
+
+    bool finished = false;
+    while(!finished)
+    {
+      VkCommandBuffer cmd = m_app->createTempCmdBuffer();
+      finished            = m_sceneRtx.cmdBuildBottomLevelAccelerationStructure(cmd);
+      m_app->submitAndWaitTempCmdBuffer(cmd);
+    }
+  }
+
+  void createTopLevelAS() override
+  {
+    SCOPED_TIMER(__FUNCTION__);
+
+    VkCommandBuffer cmd = m_app->createTempCmdBuffer();
+    m_sceneRtx.cmdCreateBuildTopLevelAccelerationStructure(cmd, m_stagingUploader, m_scene);
+    m_app->submitAndWaitTempCmdBuffer(cmd);
+    m_sceneRtx.destroyScratchBuffers();
   }
 
   void createRayTracingPipeline() override
@@ -206,13 +287,14 @@ public:
     vkCmdBindDescriptorSets2(cmd, &bindDescriptorSetsInfo);
 
     nvvk::WriteSetContainer write{};
-    write.append(m_rtDescPack.makeWrite(shaderio::BindingPoints::eTlas), m_asBuilder.tlas);
+    write.append(m_rtDescPack.makeWrite(shaderio::BindingPoints::eTlas), m_sceneRtx.tlasAccel());
     write.append(m_rtDescPack.makeWrite(shaderio::BindingPoints::eOutImage), m_gBuffers.getColorImageView(eImgRendered),
                  VK_IMAGE_LAYOUT_GENERAL);
     vkCmdPushDescriptorSetKHR(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, m_rtPipelineLayout, 1, write.size(), write.data());
 
     m_pushValues.sceneInfoAddress          = (shaderio::GltfSceneInfo*)m_sceneResource.bSceneInfo.address;
     m_pushValues.metallicRoughnessOverride = m_metallicRoughnessOverride;
+    m_pushValues.gltfScene                 = (shaderio::GltfScene*)m_sceneVk.sceneDesc().address;
 
     const VkPushConstantsInfo pushInfo{.sType      = VK_STRUCTURE_TYPE_PUSH_CONSTANTS_INFO,
                                        .layout     = m_rtPipelineLayout,
@@ -256,6 +338,10 @@ public:
 
 private:
   uint32_t m_maxFrames = 200;
+
+  nvvkgltf::Scene    m_scene;
+  nvvkgltf::SceneVk  m_sceneVk;
+  nvvkgltf::SceneRtx m_sceneRtx;
 
   nvutils::ProfilerManager*  m_profilerManager{};
   nvutils::ProfilerTimeline* m_profilerTimeline{};

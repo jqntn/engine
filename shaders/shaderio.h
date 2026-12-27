@@ -21,6 +21,7 @@
 
 
 #include "common/io_gltf.h"
+#include "nvshaders/gltf_scene_io.h.slang"
 
 NAMESPACE_SHADERIO_BEGIN()
 
@@ -44,6 +45,7 @@ struct TutoPushConstant
   float          lightRadius = 1.0f;         // Area light radius
   uint32_t       maxDepth    = 3;            // Max ray depth
   uint32_t       frame       = 0;            // Current frame index
+  GltfScene*     gltfScene;
 };
 
 NAMESPACE_SHADERIO_END()

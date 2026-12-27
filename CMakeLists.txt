@@ -47,6 +47,7 @@ target_link_libraries(engine PRIVATE
   nvpro2::nvslang
   nvpro2::nvutils
   nvpro2::nvvk
+  nvpro2::nvvkgltf
   nvpro2::nvshaders_host
   nvpro2::nvaftermath
   vk_raytracing_tutorial_common
