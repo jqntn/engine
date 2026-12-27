@@ -17,26 +17,13 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-//
-// Ray Tracing Tutorial - 16 Ray Query
-//
-// This sample demonstrates the use of ray queries in compute shaders.
-// Ray queries allow you to perform ray tracing operations directly within compute shaders
-// without needing a full ray tracing pipeline. This is useful for techniques like
-// screen-space reflections, ambient occlusion, or other effects that need to trace rays
-// from within compute shaders.
-//
+// #define USE_NSIGHT_AFTERMATH
 
-
-// Enable the use of Nsight Aftermath for crash tracking and shader debugging
-// #define USE_NSIGHT_AFTERMATH  // (not always on, as it slows down the application)
-
-
-#define TINYGLTF_IMPLEMENTATION         // Implementation of the GLTF loader library
-#define STB_IMAGE_IMPLEMENTATION        // Implementation of the image loading library
-#define STB_IMAGE_WRITE_IMPLEMENTATION  // Implementation of the image writing library
-#define VMA_DYNAMIC_VULKAN_FUNCTIONS 1  // Use dynamic Vulkan functions for VMA (Vulkan Memory Allocator)
-#define VMA_IMPLEMENTATION              // Implementation of the Vulkan Memory Allocator
+#define TINYGLTF_IMPLEMENTATION
+#define STB_IMAGE_IMPLEMENTATION
+#define STB_IMAGE_WRITE_IMPLEMENTATION
+#define VMA_DYNAMIC_VULKAN_FUNCTIONS 1
+#define VMA_IMPLEMENTATION
 #define VMA_LEAK_LOG_FORMAT(format, ...)                                                                               \
   {                                                                                                                    \
     printf((format), __VA_ARGS__);                                                                                     \
@@ -45,12 +32,10 @@
 
 #include "shaders/shaderio.h"
 
-// Pre-compiled shaders
-#include "_autogen/sky_simple.slang.h"  // from nvpro_core2
-#include "_autogen/tonemapper.slang.h"  //   "    "
-#include "_autogen/ray_query.slang.h"   // Local shader
+#include "_autogen/sky_simple.slang.h"
+#include "_autogen/tonemapper.slang.h"
+#include "_autogen/ray_query.slang.h"
 
-// Common base class (see 02_basic)
 #include "common/rt_base.hpp"
 
 #include <GLFW/glfw3.h>
@@ -58,18 +43,8 @@
 #include <nvapp/elem_profiler.hpp>
 #include <nvvk/profiler_vk.hpp>
 
-
-//---------------------------------------------------------------------------------------
-// Ray Tracing Tutorial - 16 Ray Query
-//
-// This class demonstrates the use of ray queries in compute shaders.
-// Unlike traditional ray tracing pipelines, ray queries allow you to perform
-// ray tracing operations directly within compute shaders, providing more flexibility
-// for implementing various rendering techniques.
-//
 class Rt16RayQuery : public RtBase
 {
-
 public:
   explicit Rt16RayQuery(nvutils::ProfilerManager* profilerManager)
       : m_profilerManager(profilerManager)
@@ -77,10 +52,6 @@ public:
     m_slangCapabilities = {"spvRayQueryKHR"};
   }
   ~Rt16RayQuery() override = default;
-
-  //-------------------------------------------------------------------------------
-  // Override virtual methods from RtBase
-  //-------------------------------------------------------------------------------
 
   void onAttach(nvapp::Application* app) override
   {
@@ -104,9 +75,6 @@ public:
     RtBase::postProcess(cmd);
   }
 
-  //---------------------------------------------------------------------------------------------------------------
-  // Rendering all UI elements, this includes the image of the GBuffer, the camera controls, and the sky parameters.
-  // - Called every frame
   void onUIRender() override
   {
     namespace PE = nvgui::PropertyEditor;
@@ -133,16 +101,10 @@ public:
     }
   }
 
-  //---------------------------------------------------------------------------------------------------------------
-  // Create the scene for this sample
-  // - Create primitive meshes (cube and sphere) and load a GLTF model
-  // - Create instances for them, assign materials and transformations
-  // - Set up lighting and camera for the ray query demonstration
   void createScene() override
   {
     SCOPED_TIMER(__FUNCTION__);
 
-    // Create primitives
     nvutils::PrimitiveMesh cube   = nvutils::createCube();
     nvutils::PrimitiveMesh sphere = nvutils::createSphereUv(10, 10);
     nvsamples::primitiveMeshToResource(m_sceneResource, m_stagingUploader, cube);
@@ -159,13 +121,11 @@ public:
                                      .meshIndex     = 1,
                                  }};
 
-    // Load the GLTF resources
     {
-      tinygltf::Model meetMat =
-          nvsamples::loadGltfResources(nvutils::findFile("meet_mat.glb", nvsamples::getResourcesDirs()));  // Load the GLTF resources from the file
+      tinygltf::Model meetMat = nvsamples::loadGltfResources(nvutils::findFile("meet_mat.glb", nvsamples::getResourcesDirs()));
 
       const bool importAllInstances = true;
-      nvsamples::importGltfData(m_sceneResource, meetMat, m_stagingUploader, importAllInstances);  // Import the GLTF resources
+      nvsamples::importGltfData(m_sceneResource, meetMat, m_stagingUploader, importAllInstances);
     }
 
     m_sceneResource.materials = {
@@ -178,9 +138,8 @@ public:
 
     VkCommandBuffer cmd = m_app->createTempCmdBuffer();
     m_stagingUploader.cmdUploadAppended(cmd);
-    m_app->submitAndWaitTempCmdBuffer(cmd);  // Submit the command buffer to upload the resources
+    m_app->submitAndWaitTempCmdBuffer(cmd);
 
-    // Set the camera
     m_cameraManip->setCamera(
         {{-1.8179423, 1.0988777, 2.4955902}, {0.15707326, 0.9963042, 0.089965165}, {0, 1, 0}, {60}, {0.01, 100}});
     m_sceneResource.sceneInfo.useSky = true;
@@ -193,29 +152,21 @@ public:
     m_sceneResource.sceneInfo.backgroundColor             = {0.03f, 0.03f, 0.03f};
   }
 
-  //--------------------------------------------------------------------------------------------------
-  // Create compute pipeline for ray query
-  // Unlike traditional ray tracing pipelines, ray queries use compute shaders
-  // This creates a compute pipeline that will execute the ray query shader
   void createRayTracingPipeline() override
   {
-    // For re-creation
     destroyRayTracingPipeline();
 
-    // Compile shader, and if failed, use pre-compiled shaders
     VkShaderModuleCreateInfo shaderCode = compileSlangShader("ray_query.slang", ray_query_slang);
 
-    // Push constant: we want to be able to update constants used by the shaders
     const VkPushConstantRange pushConstant{VK_SHADER_STAGE_ALL, 0, sizeof(shaderio::TutoPushConstant)};
 
-    // Descriptor sets: one specific to ray tracing, and one shared with the rasterization pipeline
     std::array<VkDescriptorSetLayout, 2> layouts = {{m_descPack.getLayout(), m_rtDescPack.getLayout()}};
     VkPipelineLayoutCreateInfo           pipelineLayoutCreateInfo{
-                  .sType                  = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
-                  .setLayoutCount         = uint32_t(layouts.size()),
-                  .pSetLayouts            = layouts.data(),
-                  .pushConstantRangeCount = 1,
-                  .pPushConstantRanges    = &pushConstant,
+        .sType                  = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
+        .setLayoutCount         = uint32_t(layouts.size()),
+        .pSetLayouts            = layouts.data(),
+        .pushConstantRangeCount = 1,
+        .pPushConstantRanges    = &pushConstant,
     };
     vkCreatePipelineLayout(m_app->getDevice(), &pipelineLayoutCreateInfo, nullptr, &m_rtPipelineLayout);
     NVVK_DBG_NAME(m_rtPipelineLayout);
@@ -237,21 +188,15 @@ public:
     NVVK_DBG_NAME(m_rtPipeline);
   }
 
-
-  //---------------------------------------------------------------------------------------------------------------
-  // Ray query rendering method
-  // This method executes the compute shader that performs ray queries
-  // Unlike traditional ray tracing, this uses a compute pipeline with ray queries
   void raytraceScene(VkCommandBuffer cmd) override
   {
-    NVVK_DBG_SCOPE(cmd);  // <-- Helps to debug in NSight
+    NVVK_DBG_SCOPE(cmd);
     auto timerSection = m_profilerGpuTimer.cmdFrameSection(cmd, "Ray Query");
 
     updateFrame();
     if(m_pushValues.frame >= m_maxFrames)
       return;
 
-    // Bind the descriptor sets for the graphics pipeline (making textures available to the shaders)
     const VkBindDescriptorSetsInfo bindDescriptorSetsInfo{.sType      = VK_STRUCTURE_TYPE_BIND_DESCRIPTOR_SETS_INFO,
                                                           .stageFlags = VK_SHADER_STAGE_ALL,
                                                           .layout     = m_rtPipelineLayout,
@@ -260,16 +205,14 @@ public:
                                                           .pDescriptorSets    = m_descPack.getSetPtr()};
     vkCmdBindDescriptorSets2(cmd, &bindDescriptorSetsInfo);
 
-    // Push descriptor sets for ray tracing
     nvvk::WriteSetContainer write{};
     write.append(m_rtDescPack.makeWrite(shaderio::BindingPoints::eTlas), m_asBuilder.tlas);
     write.append(m_rtDescPack.makeWrite(shaderio::BindingPoints::eOutImage), m_gBuffers.getColorImageView(eImgRendered),
                  VK_IMAGE_LAYOUT_GENERAL);
     vkCmdPushDescriptorSetKHR(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, m_rtPipelineLayout, 1, write.size(), write.data());
 
-    // Push constant information, see usage later
-    m_pushValues.sceneInfoAddress = (shaderio::GltfSceneInfo*)m_sceneResource.bSceneInfo.address;  // Pass the address of the scene information buffer to the shader
-    m_pushValues.metallicRoughnessOverride = m_metallicRoughnessOverride;  // Override the metallic and roughness values
+    m_pushValues.sceneInfoAddress          = (shaderio::GltfSceneInfo*)m_sceneResource.bSceneInfo.address;
+    m_pushValues.metallicRoughnessOverride = m_metallicRoughnessOverride;
 
     const VkPushConstantsInfo pushInfo{.sType      = VK_STRUCTURE_TYPE_PUSH_CONSTANTS_INFO,
                                        .layout     = m_rtPipelineLayout,
@@ -278,27 +221,16 @@ public:
                                        .pValues    = &m_pushValues};
     vkCmdPushConstants2(cmd, &pushInfo);
 
-
-    // Execute the compute shader with ray queries
     const VkExtent2D& size = m_app->getViewportSize();
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, m_rtPipeline);
     vkCmdDispatch(cmd, (size.width + (WORKGROUP_SIZE - 1)) / WORKGROUP_SIZE,
                   (size.height + (WORKGROUP_SIZE - 1)) / WORKGROUP_SIZE, 1);
 
-    // Making sure the rendered image is ready to be used by tonemapper
     nvvk::cmdMemoryBarrier(cmd, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT);
   }
 
-  //---------------------------------------------------------------------------------------------------------------
-  // Frame management functions for progressive rendering
-  // These functions handle frame accumulation for progressive ray query rendering
-  //---------------------------------------------------------------------------------------------------------------
-
-  // Reset the frame counter to restart progressive rendering
   void resetFrame() { m_pushValues.frame = -1; }
 
-  // Update the frame counter and reset if camera changes
-  // This enables progressive rendering where each frame accumulates more samples
   void updateFrame()
   {
     static glm::dmat4 refCamMatrix;
@@ -313,12 +245,9 @@ public:
       refCamMatrix = m;
       refFov       = fov;
     }
-    m_pushValues.frame = std::min(++m_pushValues.frame, m_maxFrames);  // Increment frame count, but limit it to maxFrames
+    m_pushValues.frame = std::min(++m_pushValues.frame, m_maxFrames);
   }
 
-  //---------------------------------------------------------------------------------------------------------------
-  // When the viewport is resized, reset the frame counter for progressive rendering
-  // - Called when the Window viewport is resized
   void onResize(VkCommandBuffer cmd, const VkExtent2D& size) override
   {
     resetFrame();
@@ -326,16 +255,13 @@ public:
   }
 
 private:
-  uint32_t m_maxFrames = 200;  // Maximum number of frames for accumulation
+  uint32_t m_maxFrames = 200;
 
   nvutils::ProfilerManager*  m_profilerManager{};
   nvutils::ProfilerTimeline* m_profilerTimeline{};
   nvvk::ProfilerGpuTimer     m_profilerGpuTimer;
 };
 
-
-//---------------------------------------------------------------------------------------------------------------
-// The main function, entry point of the application
 int main(int argc, char** argv)
 {
   nvapp::ApplicationCreateInfo appInfo{};
@@ -346,15 +272,12 @@ int main(int argc, char** argv)
     elementLogger->addLog(logLevel, "%s", text.c_str());
   });
 
-  // Parsing the command line
   nvutils::ParameterParser   cli(nvutils::getExecutablePath().stem().string());
   nvutils::ParameterRegistry reg;
   reg.add({"headless", "Run in headless mode"}, &appInfo.headless, true);
 
-  // Setting up the Vulkan context, instance and device extensions
   VkPhysicalDeviceShaderObjectFeaturesEXT shaderObjectFeatures{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_OBJECT_FEATURES_EXT};
 
-  // Add ray tracing features
   VkPhysicalDeviceAccelerationStructureFeaturesKHR accelFeature{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR};
   VkPhysicalDeviceRayTracingPipelineFeaturesKHR rtPipelineFeature{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_TRACING_PIPELINE_FEATURES_KHR};
   VkPhysicalDeviceRayQueryFeaturesKHR rayqueryFeature{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR};
@@ -365,10 +288,10 @@ int main(int argc, char** argv)
           {
               {VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME},
               {VK_EXT_SHADER_OBJECT_EXTENSION_NAME, &shaderObjectFeatures},
-              {VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME, &accelFeature},     // Build acceleration structures
-              {VK_KHR_RAY_TRACING_PIPELINE_EXTENSION_NAME, &rtPipelineFeature},  // Use vkCmdTraceRaysKHR
-              {VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME},                  // Required by ray tracing pipeline
-              {VK_KHR_RAY_QUERY_EXTENSION_NAME, &rayqueryFeature},  // Enable ray queries in compute shaders
+              {VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME, &accelFeature},
+              {VK_KHR_RAY_TRACING_PIPELINE_EXTENSION_NAME, &rtPipelineFeature},
+              {VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME},
+              {VK_KHR_RAY_QUERY_EXTENSION_NAME, &rayqueryFeature},
           },
   };
 
@@ -383,14 +306,12 @@ int main(int argc, char** argv)
     nvvk::addSurfaceExtensions(vkSetup.instanceExtensions, &vkSetup.deviceExtensions);
   }
 
-  // Create Vulkan context using the new method
   auto vkContext = RtBase::createVulkanContext(vkSetup);
   if(!vkContext)
   {
     return 1;
   }
 
-  // Setting up the application
   appInfo.name           = "engine";
   appInfo.windowSize     = {1280, 720};
   appInfo.instance       = vkContext->getInstance();
@@ -407,7 +328,6 @@ int main(int argc, char** argv)
     ImGui::DockBuilderDockWindow("Profiler", profilerID);
   };
 
-  // Create the application
   if(!appInfo.headless)
   {
     glfwInit();
@@ -423,15 +343,13 @@ int main(int argc, char** argv)
     glfwShowWindow(application.getWindowHandle());
   }
 
-  // Elements added to the application
-  auto tutorial   = std::make_shared<Rt16RayQuery>(&profilerManager);  // Our tutorial element
-  auto elemCamera = std::make_shared<nvapp::ElementCamera>();  // Element to control the camera movement
-  auto windowTitle = std::make_shared<nvapp::ElementDefaultWindowTitle>();  // Element displaying the window title with application name and size
-  auto windowMenu = std::make_shared<nvapp::ElementDefaultMenu>();  // Element displaying a menu, File->Exit ...
-  auto camManip   = tutorial->getCameraManipulator();
+  auto tutorial    = std::make_shared<Rt16RayQuery>(&profilerManager);
+  auto elemCamera  = std::make_shared<nvapp::ElementCamera>();
+  auto windowTitle = std::make_shared<nvapp::ElementDefaultWindowTitle>();
+  auto windowMenu  = std::make_shared<nvapp::ElementDefaultMenu>();
+  auto camManip    = tutorial->getCameraManipulator();
   elemCamera->setCameraManipulator(camManip);
 
-  // Adding all elements
   application.addElement(windowMenu);
   application.addElement(windowTitle);
   application.addElement(elemCamera);
@@ -439,9 +357,9 @@ int main(int argc, char** argv)
   application.addElement(std::make_shared<nvapp::ElementProfiler>(&profilerManager));
   application.addElement(elementLogger);
 
-  application.run();     // Start the application, loop until the window is closed
-  application.deinit();  // Closing application
-  vkContext->deinit();   // De-initialize the Vulkan context
+  application.run();
+  application.deinit();
+  vkContext->deinit();
 
   return 0;
 }
