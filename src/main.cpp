@@ -54,6 +54,7 @@
 #include "common/rt_base.hpp"
 
 #include <GLFW/glfw3.h>
+#include <nvapp/elem_logger.hpp>
 
 
 //---------------------------------------------------------------------------------------
@@ -303,6 +304,11 @@ int main(int argc, char** argv)
 {
   nvapp::ApplicationCreateInfo appInfo{};
 
+  auto elementLogger = std::make_shared<nvapp::ElementLogger>(true);
+  nvutils::Logger::getInstance().setLogCallback([&](nvutils::Logger::LogLevel logLevel, const std::string& text) {
+    elementLogger->addLog(logLevel, "%s", text.c_str());
+  });
+
   // Parsing the command line
   nvutils::ParameterParser   cli(nvutils::getExecutablePath().stem().string());
   nvutils::ParameterRegistry reg;
@@ -354,6 +360,13 @@ int main(int argc, char** argv)
   appInfo.device         = vkContext->getDevice();
   appInfo.physicalDevice = vkContext->getPhysicalDevice();
   appInfo.queues         = vkContext->getQueueInfos();
+  appInfo.dockSetup      = [](ImGuiID viewportID) {
+    ImGuiID settingID = ImGui::DockBuilderSplitNode(viewportID, ImGuiDir_Right, 0.25F, nullptr, &viewportID);
+    ImGui::DockBuilderDockWindow("Settings", settingID);
+
+    ImGuiID loggerID = ImGui::DockBuilderSplitNode(viewportID, ImGuiDir_Down, 0.35F, nullptr, &viewportID);
+    ImGui::DockBuilderDockWindow("Log", loggerID);
+  };
 
   // Create the application
   if(!appInfo.headless)
@@ -384,6 +397,7 @@ int main(int argc, char** argv)
   application.addElement(windowTitle);
   application.addElement(elemCamera);
   application.addElement(tutorial);
+  application.addElement(elementLogger);
 
   application.run();     // Start the application, loop until the window is closed
   application.deinit();  // Closing application
