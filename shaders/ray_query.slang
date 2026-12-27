@@ -115,22 +115,25 @@ struct DirectLight
 };
 
 //-----------------------------------------------------------------------
-// MATERIAL SETUP - Build PbrMaterial from tutorial glTF factors
+// MATERIAL SETUP - Build PbrMaterial from glTF factors and textures
 //-----------------------------------------------------------------------
-// Uses the simplified BSDF in bsdf_functions.h.slang (metallic-roughness, no textures).
-// vk_gltf_renderer uses the full glTF BSDF with texture fetches instead.
+// Uses the simplified BSDF in bsdf_functions.h.slang (metallic-roughness).
+// vk_gltf_renderer uses the full glTF BSDF instead.
 PbrMaterial pbrMaterialFromGltf(GltfShadeMaterial material, HitState hit, float metallicOverride, float roughnessOverride)
 {
-  float metallic  = material.pbrMetallicFactor;
-  float roughness = max(0.0001f, material.pbrRoughnessFactor);  // Clamped to avoid divisions by zero
+  // Adapted from https://github.com/nvpro-samples/vk_mini_samples/blob/c78df0c/samples/gltf_raytrace/shaders/gltf_pathtrace.slang#L391-L392
+  MeshState   mesh   = MeshState(hit.nrm, hit.tangent, hit.bitangent, hit.geonrm, hit.uv, false);
+  PbrMaterial pbrMat = evaluateMaterial(material, mesh, textures, pushConst.gltfScene.textureInfos);
   // Apply material overrides from push constants (for debugging/experimentation)
   if(metallicOverride >= 0.0)
-    metallic = metallicOverride;
+    pbrMat.metallic = metallicOverride;
   if(roughnessOverride >= 0.0)
-    roughness = roughnessOverride;
-  // From https://github.com/nvpro-samples/nvpro_core2/blob/ae972e7/nvshaders/pbr_material_eval.h.slang#L243
-  roughness = max(roughness, MICROFACET_MIN_ROUGHNESS);
-  return defaultPbrMaterial(material.pbrBaseColorFactor.xyz, metallic, roughness, hit.nrm, hit.geonrm);
+  {
+    // From https://github.com/nvpro-samples/nvpro_core2/blob/ae972e7/nvshaders/pbr_material_eval.h.slang#L243-L244
+    float roughness  = max(roughnessOverride, MICROFACET_MIN_ROUGHNESS);
+    pbrMat.roughness = float2(roughness * roughness);
+  }
+  return pbrMat;
 }
 
 //-----------------------------------------------------------------------
