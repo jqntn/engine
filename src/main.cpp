@@ -98,6 +98,7 @@ public:
         ImGui::TextDisabled("Max Frames: %d", m_pushValues.frame);
         changed = PE::SliderInt("Max Depth", (int*)&m_pushValues.maxDepth, 1, 10);
         changed |= PE::SliderInt("Samples", &m_pushValues.maxSamples, 1, 10);
+        changed |= PE::SliderFloat("Light Radius", &m_pushValues.lightRadius, 0.0f, 2.0f);
         PE::end();
       }
     }
