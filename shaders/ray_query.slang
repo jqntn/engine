@@ -84,6 +84,7 @@
 // Maximum luminance per path sample; higher values reduce fireflies but may bias bright highlights
 #define FIREFLY_CLAMP_THRESHOLD 10.0f
 
+// From https://github.com/nvpro-samples/nvpro_core2/blob/ae972e7/nvshaders/pbr_material_eval.h.slang#L167
 #define MICROFACET_MIN_ROUGHNESS 0.0014142f
 
 //-----------------------------------------------------------------------
@@ -211,11 +212,13 @@ HitState getHitState(const GltfRenderPrimitive mesh, float2 barycentricCoords, f
 
 
   // Calculate geometric normal from triangle edges (face normal)
+  // Adapted from https://github.com/nvpro-samples/vk_gltf_renderer/blob/7d31471/shaders/get_hit.h.slang#L101-L103
   float3 geonrmObj = normalize(cross(pos1 - pos0, pos2 - pos0));
   hit.geonrm       = normalize(mul(worldToObject4x3, geonrmObj).xyz);
 
   // Interpolate vertex normals and transform to world space
   // Note: normals are transformed using the inverse-transpose matrix
+  // Adapted from https://github.com/nvpro-samples/vk_gltf_renderer/blob/7d31471/shaders/get_hit.h.slang#L128-L140
   float3 nrm0 = geonrmObj;
   float3 nrm1 = geonrmObj;
   float3 nrm2 = geonrmObj;
@@ -229,10 +232,12 @@ HitState getHitState(const GltfRenderPrimitive mesh, float2 barycentricCoords, f
   hit.nrm       = normalize(mul(worldToObject4x3, nrmObj).xyz);
 
   // Hacking the shadow terminator
+  // Adapted from https://github.com/nvpro-samples/vk_gltf_renderer/blob/7d31471/shaders/get_hit.h.slang#L142-L152
   const float sideFlip = dot(hit.geonrm, worldRayDirection) < 0.0f ? 1.0f : -1.0f;
   float3 shadowPos = pointOffset(posObj, pos0, pos1, pos2, nrm0 * sideFlip, nrm1 * sideFlip, nrm2 * sideFlip, barycentrics);
   hit.shadowPos    = float3(mul(float4(shadowPos, 1.0), objectToWorld4x3));
 
+  // Adapted from https://github.com/nvpro-samples/vk_gltf_renderer/blob/7d31471/shaders/get_hit.h.slang#L96-L126
   const float3 worldEdge1   = mul(float4(pos1 - pos0, 0.0), objectToWorld4x3);
   const float3 worldEdge2   = mul(float4(pos2 - pos0, 0.0), objectToWorld4x3);
   const float3 worldEdge3   = worldEdge2 - worldEdge1;
@@ -271,6 +276,7 @@ void traceRay(RayDesc ray, inout HitPayload payload)
 {
   // Initialize inline ray query
   RayQuery<RAY_FLAG_NONE> q;
+  // Culling flag from https://github.com/nvpro-samples/vk_gltf_renderer/blob/7d31471/shaders/raytracer_interface.h.slang#L87
   q.TraceRayInline(topLevelAS, RAY_FLAG_CULL_BACK_FACING_TRIANGLES, 0xFF, ray);
 
   // Process all potential intersections along the ray

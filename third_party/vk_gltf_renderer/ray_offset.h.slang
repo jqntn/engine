@@ -19,6 +19,7 @@
 
 #pragma once
 
+// From https://github.com/nvpro-samples/vk_gltf_renderer/blob/7d31471/shaders/get_hit.h.slang#L57-L73
 //-----------------------------------------------------------------------
 // Rounding-error bounds for the self-intersection offset (HitState::offsetDistance)
 
@@ -37,6 +38,7 @@ float roundingGamma(int n)
 // still lets a ray from a 100 m floor pass under an object 0.5 mm above it (a leak from about 59).
 static const float RAY_TEST_ERROR_ULPS = 16.0F;
 
+// From https://github.com/nvpro-samples/vk_gltf_renderer/blob/7d31471/shaders/pathtrace_functions.h.slang#L224-L241
 //-----------------------------------------------------------------------
 // The next float above / below `v` (PBRT's NextFloatUp / NextFloatDown).
 //-----------------------------------------------------------------------
@@ -56,6 +58,7 @@ float nextFloatDown(float v)
   return asfloat(v > 0.0F ? asuint(v) - 1u : asuint(v) + 1u);
 }
 
+// From https://github.com/nvpro-samples/vk_gltf_renderer/blob/7d31471/shaders/pathtrace_functions.h.slang#L243-L262
 //-----------------------------------------------------------------------
 // Self-intersection offset (PBRT 6.8.6, OffsetRayOrigin). `offsetDistance` covers the rounding errors
 // between the computed hit point and the surface, and the hardware's test of the next ray against it
