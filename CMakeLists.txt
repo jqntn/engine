@@ -61,6 +61,7 @@ copy_to_runtime_and_install(engine
 )
 install(DIRECTORY common/shaders DESTINATION common)
 install(FILES common/io_gltf.h DESTINATION common)
+install(DIRECTORY vk_gltf_renderer DESTINATION .)
 
 install(FILES LICENSE LICENSE-Apache-2.0 DESTINATION .)
 install(DIRECTORY ${nvpro_core2_SOURCE_DIR}/PACKAGE-LICENSES DESTINATION .)

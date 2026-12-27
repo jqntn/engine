@@ -64,6 +64,7 @@
 #include "nvshaders/random.h.slang"            // rand(), xxhash32
 #include "nvshaders/sky_functions.h.slang"   // evalSimpleSky
 
+#include "vk_gltf_renderer/ray_offset.h.slang"
 
 #include "shaderio.h"
 
@@ -169,6 +170,7 @@ struct HitState
   float3 nrm       = float3(0);  // Shading normal (interpolated and transformed)
   float3 geonrm    = float3(0);  // Geometric normal (face normal, for back-face detection)
   float3 shadowPos = float3(0);  // Shadow position
+  float  offsetDistance = 0.0;
 };
 
 // Ray payload structure - carries intersection data through ray queries
@@ -222,6 +224,17 @@ HitState getHitState(const GltfMesh mesh, float2 barycentricCoords, float4x3 wor
   // Calculate geometric normal from triangle edges (face normal)
   float3 geonrmObj = normalize(cross(pos1 - pos0, pos2 - pos0));
   hit.geonrm       = normalize(mul(float4(geonrmObj, 0.0), objectToWorld4x3).xyz);
+
+  const float3 worldEdge1   = mul(float4(pos1 - pos0, 0.0), objectToWorld4x3);
+  const float3 worldEdge2   = mul(float4(pos2 - pos0, 0.0), objectToWorld4x3);
+  const float3 worldEdge3   = worldEdge2 - worldEdge1;
+  const float3 objectError  = roundingGamma(7) * (abs(barycentrics.x * pos0) + abs(barycentrics.y * pos1) + abs(barycentrics.z * pos2));
+  const float4 normalWeight = mul(abs(objectToWorld4x3), abs(hit.geonrm));
+  const float  pointError   = (1.0F + roundingGamma(3)) * dot(normalWeight.xyz, objectError)
+                           + roundingGamma(3) * (dot(normalWeight.xyz, abs(posObj)) + normalWeight.w);
+  const float  triangleSize = sqrt(max(dot(worldEdge1, worldEdge1), max(dot(worldEdge2, worldEdge2), dot(worldEdge3, worldEdge3))));
+  hit.offsetDistance        = pointError + RAY_TEST_ERROR_ULPS * FLOAT_UNIT_ROUNDOFF * triangleSize;
+
   // Ensure geometric normal faces towards the ray origin (front-facing)
   if(dot(hit.geonrm, worldRayDirection) > 0.0f)
     hit.geonrm = -hit.geonrm;  // Flip if back-facing
@@ -448,7 +461,7 @@ float3 pathTrace(RayDesc ray, inout uint seed)
 
         // Offset next ray origin along geometric normal (avoids self-intersection)
         float3 offsetDir = dot(ray.Direction, payload.hit.geonrm) > 0.0f ? payload.hit.geonrm : -payload.hit.geonrm;
-        ray.Origin       = safeOffsetRay(payload.hit.pos, offsetDir);
+        ray.Origin       = safeOffsetRay(payload.hit.pos, offsetDir, payload.hit.offsetDistance);
       }
     }
 
@@ -465,7 +478,7 @@ float3 pathTrace(RayDesc ray, inout uint seed)
       float3 shadowOffsetBase  = shadowSideForward ? payload.hit.shadowPos : payload.hit.pos;
 
       RayDesc shadowRay;
-      shadowRay.Origin    = safeOffsetRay(shadowOffsetBase, shadowOffsetDir);
+      shadowRay.Origin    = safeOffsetRay(shadowOffsetBase, shadowOffsetDir, payload.hit.offsetDistance);
       shadowRay.Direction = directLight.direction;
       shadowRay.TMin      = 0.0;  // Safe with the offsetRay
       shadowRay.TMax      = directLight.distance;
