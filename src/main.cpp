@@ -55,6 +55,8 @@
 
 #include <GLFW/glfw3.h>
 #include <nvapp/elem_logger.hpp>
+#include <nvapp/elem_profiler.hpp>
+#include <nvvk/profiler_vk.hpp>
 
 
 //---------------------------------------------------------------------------------------
@@ -69,12 +71,38 @@ class Rt16RayQuery : public RtBase
 {
 
 public:
-  Rt16RayQuery() { m_slangCapabilities = {"spvRayQueryKHR"}; }
+  explicit Rt16RayQuery(nvutils::ProfilerManager* profilerManager)
+      : m_profilerManager(profilerManager)
+  {
+    m_slangCapabilities = {"spvRayQueryKHR"};
+  }
   ~Rt16RayQuery() override = default;
 
   //-------------------------------------------------------------------------------
   // Override virtual methods from RtBase
   //-------------------------------------------------------------------------------
+
+  void onAttach(nvapp::Application* app) override
+  {
+    RtBase::onAttach(app);
+    m_profilerTimeline = m_profilerManager->createTimeline({"graphics"});
+    m_profilerGpuTimer.init(m_profilerTimeline, app->getDevice(), app->getPhysicalDevice(), app->getQueue(0).familyIndex, true);
+  }
+
+  void onDetach() override
+  {
+    RtBase::onDetach();
+    m_profilerGpuTimer.deinit();
+    m_profilerManager->destroyTimeline(m_profilerTimeline);
+  }
+
+  void onPreRender() override { m_profilerTimeline->frameAdvance(); }
+
+  void postProcess(VkCommandBuffer cmd) override
+  {
+    auto timerSection = m_profilerGpuTimer.cmdFrameSection(cmd, "Tonemap");
+    RtBase::postProcess(cmd);
+  }
 
   //---------------------------------------------------------------------------------------------------------------
   // Rendering all UI elements, this includes the image of the GBuffer, the camera controls, and the sky parameters.
@@ -214,6 +242,7 @@ public:
   void raytraceScene(VkCommandBuffer cmd) override
   {
     NVVK_DBG_SCOPE(cmd);  // <-- Helps to debug in NSight
+    auto timerSection = m_profilerGpuTimer.cmdFrameSection(cmd, "Ray Query");
 
     updateFrame();
     if(m_pushValues.frame >= m_maxFrames)
@@ -295,6 +324,10 @@ public:
 
 private:
   uint32_t m_maxFrames = 200;  // Maximum number of frames for accumulation
+
+  nvutils::ProfilerManager*  m_profilerManager{};
+  nvutils::ProfilerTimeline* m_profilerTimeline{};
+  nvvk::ProfilerGpuTimer     m_profilerGpuTimer;
 };
 
 
@@ -303,6 +336,7 @@ private:
 int main(int argc, char** argv)
 {
   nvapp::ApplicationCreateInfo appInfo{};
+  nvutils::ProfilerManager     profilerManager;
 
   auto elementLogger = std::make_shared<nvapp::ElementLogger>(true);
   nvutils::Logger::getInstance().setLogCallback([&](nvutils::Logger::LogLevel logLevel, const std::string& text) {
@@ -366,6 +400,8 @@ int main(int argc, char** argv)
 
     ImGuiID loggerID = ImGui::DockBuilderSplitNode(viewportID, ImGuiDir_Down, 0.35F, nullptr, &viewportID);
     ImGui::DockBuilderDockWindow("Log", loggerID);
+    ImGuiID profilerID = ImGui::DockBuilderSplitNode(loggerID, ImGuiDir_Right, 0.4F, nullptr, &loggerID);
+    ImGui::DockBuilderDockWindow("Profiler", profilerID);
   };
 
   // Create the application
@@ -385,7 +421,7 @@ int main(int argc, char** argv)
   }
 
   // Elements added to the application
-  auto tutorial   = std::make_shared<Rt16RayQuery>();          // Our tutorial element
+  auto tutorial   = std::make_shared<Rt16RayQuery>(&profilerManager);  // Our tutorial element
   auto elemCamera = std::make_shared<nvapp::ElementCamera>();  // Element to control the camera movement
   auto windowTitle = std::make_shared<nvapp::ElementDefaultWindowTitle>();  // Element displaying the window title with application name and size
   auto windowMenu = std::make_shared<nvapp::ElementDefaultMenu>();  // Element displaying a menu, File->Exit ...
@@ -397,6 +433,7 @@ int main(int argc, char** argv)
   application.addElement(windowTitle);
   application.addElement(elemCamera);
   application.addElement(tutorial);
+  application.addElement(std::make_shared<nvapp::ElementProfiler>(&profilerManager));
   application.addElement(elementLogger);
 
   application.run();     // Start the application, loop until the window is closed
