@@ -171,6 +171,9 @@ struct HitState
   float3 geonrm    = float3(0);  // Geometric normal (face normal, for back-face detection)
   float3 shadowPos = float3(0);  // Shadow position
   float  offsetDistance = 0.0;
+  float2 uv[2];
+  float3 tangent   = float3(0);
+  float3 bitangent = float3(0);
 };
 
 // Ray payload structure - carries intersection data through ray queries
@@ -229,6 +232,30 @@ HitState getHitState(const GltfRenderPrimitive mesh, float2 barycentricCoords, f
   float3 nrmObj = normalize(interpolateBarycentric(nrm0, nrm1, nrm2, barycentrics));
   hit.nrm       = normalize(mul(worldToObject4x3, nrmObj).xyz);
 
+  // TexCoord
+  // From https://github.com/nvpro-samples/vk_mini_samples/blob/c78df0c/samples/gltf_raytrace/shaders/gltf_pathtrace.slang#L155-L156
+  hit.uv[0] = getInterpolatedVertexTexCoord0(mesh, indices, barycentrics);
+  hit.uv[1] = getInterpolatedVertexTexCoord1(mesh, indices, barycentrics);
+
+  // Tangent - Bitangent
+  // Adapted from https://github.com/nvpro-samples/vk_mini_samples/blob/c78df0c/samples/gltf_raytrace/shaders/gltf_pathtrace.slang#L162-L177
+  float4 tng[3];
+  if(hasVertexTangent(mesh))
+  {
+    tng[0] = getVertexTangent(mesh, indices.x);
+    tng[1] = getVertexTangent(mesh, indices.y);
+    tng[2] = getVertexTangent(mesh, indices.z);
+  }
+  else
+  {
+    float4 t = makeFastTangent(nrmObj);
+    tng[0]   = t;
+    tng[1]   = t;
+    tng[2]   = t;
+  }
+  float3 tangent       = float3(mul(float4(mixBary(tng[0].xyz, tng[1].xyz, tng[2].xyz, barycentrics), 0.0), objectToWorld4x3));
+  float  bitangentSign = tng[0].w;
+
   // Hacking the shadow terminator
   // Adapted from https://github.com/nvpro-samples/vk_gltf_renderer/blob/7d31471/shaders/get_hit.h.slang#L142-L152
   const float sideFlip = dot(hit.geonrm, worldRayDirection) < 0.0f ? 1.0f : -1.0f;
@@ -255,12 +282,21 @@ HitState getHitState(const GltfRenderPrimitive mesh, float2 barycentricCoords, f
   if(dot(hit.geonrm, hit.nrm) < 0)
   {
     hit.nrm = -hit.nrm;  // Flip shading normal to match geometric normal
+    // Adapted from https://github.com/nvpro-samples/vk_mini_samples/blob/c78df0c/samples/gltf_raytrace/shaders/gltf_pathtrace.slang#L192-L193
+    tangent       = -tangent;
+    bitangentSign = -bitangentSign;
   }
 
   // For low-tessellated geometry, prevent internal reflection artifacts
   float3 r = reflect(normalize(worldRayDirection), hit.nrm);
   if(dot(r, hit.geonrm) < 0)
     hit.nrm = hit.geonrm;
+
+  // Adapted from https://github.com/nvpro-samples/vk_gltf_renderer/blob/7d31471/shaders/get_hit.h.slang#L192-L200
+  const float3 tangentOrtho = tangent - hit.nrm * dot(hit.nrm, tangent);
+  const float  orthoLength2 = dot(tangentOrtho, tangentOrtho);
+  hit.tangent   = orthoLength2 > 1e-6 * dot(tangent, tangent) ? tangentOrtho * rsqrt(orthoLength2) : makeFastTangent(hit.nrm).xyz;
+  hit.bitangent = cross(hit.nrm, hit.tangent) * bitangentSign;
 
   return hit;
 }
