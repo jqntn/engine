@@ -229,7 +229,8 @@ HitState getHitState(const GltfRenderPrimitive mesh, float2 barycentricCoords, f
   hit.nrm       = normalize(mul(worldToObject4x3, nrmObj).xyz);
 
   // Hacking the shadow terminator
-  float3 shadowPos = pointOffset(posObj, pos0, pos1, pos2, nrm0, nrm1, nrm2, barycentrics);
+  const float sideFlip = dot(hit.geonrm, worldRayDirection) < 0.0f ? 1.0f : -1.0f;
+  float3 shadowPos = pointOffset(posObj, pos0, pos1, pos2, nrm0 * sideFlip, nrm1 * sideFlip, nrm2 * sideFlip, barycentrics);
   hit.shadowPos    = float3(mul(float4(shadowPos, 1.0), objectToWorld4x3));
 
   const float3 worldEdge1   = mul(float4(pos1 - pos0, 0.0), objectToWorld4x3);
