@@ -64,6 +64,7 @@
 // nvpro_core2 utilities kept minimal on purpose
 #include "nvshaders/bsdf_functions.h.slang"  // bsdfEvaluate, bsdfSample, DIRAC
 #include "nvshaders/gltf_vertex_access.h.slang"
+#include "nvshaders/light_contrib.h.slang"  // singleLightContribution
 #include "nvshaders/pbr_material_eval.h.slang"
 #include "nvshaders/random.h.slang"         // rand(), xxhash32
 #include "nvshaders/sky_functions.h.slang"  // evalSimpleSky
@@ -139,17 +140,32 @@ PbrMaterial pbrMaterialFromGltf(GltfShadeMaterial material, HitState hit, bool i
 // LIGHT SAMPLING - Prepare direct light for NEE at a shading point
 //-----------------------------------------------------------------------
 // Uses common/shaders/light.h.slang::processLight() for sky override and
-// distance/cone attenuation, then packs the result into DirectLight.
-void sampleDirectLight(GltfSceneInfo* sceneInfo, float3 worldPos, out DirectLight directLight)
+// distance/cone attenuation, then samples a direction over the light's angular
+// size (soft shadows) and packs the result into DirectLight.
+void sampleDirectLight(GltfSceneInfo* sceneInfo, float3 worldPos, inout uint seed, out DirectLight directLight)
 {
   // processLight takes GltfSceneInfo by value; sceneInfo is a device pointer
-  GltfPunctual light = processLight(sceneInfo[0], worldPos);
+  GltfPunctual punctual = processLight(sceneInfo[0], worldPos);
 
-  directLight.direction = normalize(light.direction);
-  directLight.distance  = light.type == GltfLightType::eDirectional ? INFINITE : length(light.direction);
+  directLight.distance = punctual.type == GltfLightType::eDirectional ? INFINITE : length(punctual.direction);
+
+  // processLight already applied the attenuation, so any light is a directional one with an angular size from here
+  GltfLight light = {};
+  light.type      = LightType::eLightTypeDirectional;
+  light.direction = -normalize(punctual.direction);
+  light.color     = punctual.color;
+  light.intensity = punctual.intensity;
+  if(sceneInfo.useSky == 1)
+    light.angularSizeOrInvRange = sceneInfo.skySimpleParam.angularSizeOfLight;
+  else if(punctual.type != GltfLightType::eDirectional)
+    light.angularSizeOrInvRange = 2.0f * atan(pushConst.lightRadius / directLight.distance);
+
+  // Adapted from https://github.com/nvpro-samples/vk_gltf_renderer/blob/7d31471/shaders/pathtrace_functions.h.slang#L843-L851
+  LightContrib contrib  = singleLightContribution(light, worldPos, -light.direction, float2(rand(seed), rand(seed)));
+  directLight.direction = -contrib.incidentVector;
   // Tutorial uses a single known light (not stochastic light selection), so treat as delta
   directLight.pdf             = DIRAC;
-  directLight.radianceOverPdf = light.color * light.intensity;
+  directLight.radianceOverPdf = contrib.intensity;
 }
 
 //-----------------------------------------------------------------------
@@ -559,7 +575,7 @@ float3 pathTrace(RayDesc ray, inout uint seed)
     //-----------------------------------------------------------------------
     // Sample the scene punctual light (or sky sun via processLight).
     DirectLight directLight;
-    sampleDirectLight(sceneInfo, payload.hit.pos, directLight);
+    sampleDirectLight(sceneInfo, payload.hit.pos, seed, directLight);
 
     // Light can contribute if it illuminates the front face (N·L > 0), or if the material lets it through
     // Adapted from https://github.com/nvpro-samples/vk_gltf_renderer/blob/7d31471/shaders/gltf_pathtrace.slang#L717-L735
