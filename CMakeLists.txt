@@ -5,6 +5,7 @@ project(engine LANGUAGES C CXX)
 option(NVPRO2_ENABLE_nvgl "" OFF)
 option(NVPRO2_ENABLE_nvgpu_monitor "" OFF)
 
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
 include(FetchContent)
