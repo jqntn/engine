@@ -290,6 +290,7 @@ public:
         if(sceneInfo.useSky)
         {
           modified |= nvgui::skySimpleParametersUI(sceneInfo.skySimpleParam);
+          sceneInfo.skySimpleParam.lightRadiance = sceneInfo.skySimpleParam.sunColor * sceneInfo.skySimpleParam.sunIntensity;
         }
         else
         {
