@@ -28,7 +28,7 @@
 //
 // Key Features:
 // - Unidirectional path tracing with importance sampling
-// - Simplified metallic-roughness BSDF (nvshaders/bsdf_functions.h.slang)
+// - Full glTF BSDF (nvshaders/bsdf_functions.h.slang)
 // - Next Event Estimation (NEE) with Multiple Importance Sampling (MIS)
 // - Multiple light types (directional, point, spot) with proper attenuation
 // - Procedural sky system with sun/atmosphere simulation
@@ -62,7 +62,7 @@
 #include "third_party/vk_raytracing_tutorial_KHR/common/shaders/light.h.slang"        // processLight() for punctual lights / sky sun
 
 // nvpro_core2 utilities kept minimal on purpose
-#include "nvshaders/bsdf_functions.h.slang"    // bsdfEvaluateSimple, bsdfSampleSimple, DIRAC
+#include "nvshaders/bsdf_functions.h.slang"    // bsdfEvaluate, bsdfSample, DIRAC
 #include "nvshaders/gltf_vertex_access.h.slang"
 #include "nvshaders/pbr_material_eval.h.slang"
 #include "nvshaders/random.h.slang"            // rand(), xxhash32
@@ -117,12 +117,11 @@ struct DirectLight
 //-----------------------------------------------------------------------
 // MATERIAL SETUP - Build PbrMaterial from glTF factors and textures
 //-----------------------------------------------------------------------
-// Uses the simplified BSDF in bsdf_functions.h.slang (metallic-roughness).
-// vk_gltf_renderer uses the full glTF BSDF instead.
-PbrMaterial pbrMaterialFromGltf(GltfShadeMaterial material, HitState hit, float metallicOverride, float roughnessOverride)
+// Uses the full glTF BSDF in bsdf_functions.h.slang.
+PbrMaterial pbrMaterialFromGltf(GltfShadeMaterial material, HitState hit, bool isInside, float metallicOverride, float roughnessOverride)
 {
   // Adapted from https://github.com/nvpro-samples/vk_mini_samples/blob/c78df0c/samples/gltf_raytrace/shaders/gltf_pathtrace.slang#L391-L392
-  MeshState   mesh   = MeshState(hit.nrm, hit.tangent, hit.bitangent, hit.geonrm, hit.uv, false);
+  MeshState   mesh   = MeshState(hit.nrm, hit.tangent, hit.bitangent, hit.geonrm, hit.uv, isInside);
   PbrMaterial pbrMat = evaluateMaterial(material, mesh, textures, pushConst.gltfScene.textureInfos);
   // Apply material overrides from push constants (for debugging/experimentation)
   if(metallicOverride >= 0.0)
@@ -491,6 +490,7 @@ float3 pathTrace(RayDesc ray, inout uint seed)
   float3 throughput    = float3(1.0F, 1.0F, 1.0F);  // Path throughput (energy along the path)
   float  lastSamplePdf = DIRAC;                     // PDF of last BSDF sample (for environment MIS)
   int    surfaceDepth  = 0;                       // Number of surface bounces so far
+  bool   isInside      = false;
 
   // Main path tracing loop — each iteration is one surface interaction
   while(surfaceDepth < pushConst.maxDepth)
@@ -533,12 +533,23 @@ float3 pathTrace(RayDesc ray, inout uint seed)
     // From https://github.com/nvpro-samples/vk_mini_samples/blob/c78df0c/samples/gltf_raytrace/shaders/gltf_pathtrace.slang#L388
     material.pbrBaseColorFactor *= payload.hit.color;  // Modulate the base color with the vertex color
 
-    PbrMaterial pbrMat = pbrMaterialFromGltf(material, payload.hit, pushConst.metallicRoughnessOverride.x,
+    PbrMaterial pbrMat = pbrMaterialFromGltf(material, payload.hit, isInside, pushConst.metallicRoughnessOverride.x,
                                              pushConst.metallicRoughnessOverride.y);
 
     // Adding emissive
     // From https://github.com/nvpro-samples/vk_mini_samples/blob/c78df0c/samples/gltf_raytrace/shaders/gltf_pathtrace.slang#L394-L395
     radiance += pbrMat.emissive * throughput;
+
+    // Apply volume attenuation
+    // From https://github.com/nvpro-samples/vk_mini_samples/blob/c78df0c/samples/gltf_raytrace/shaders/gltf_pathtrace.slang#L397-L405
+    bool thin_walled = (pbrMat.thickness == 0.0f);
+    if(isInside && !thin_walled)
+    {
+      const float3 abs_coeff = absorptionCoefficient(pbrMat);
+      throughput.x *= abs_coeff.x > 0.0 ? exp(-abs_coeff.x * payload.hitT) : 1.0;
+      throughput.y *= abs_coeff.y > 0.0 ? exp(-abs_coeff.y * payload.hitT) : 1.0;
+      throughput.z *= abs_coeff.z > 0.0 ? exp(-abs_coeff.z * payload.hitT) : 1.0;
+    }
 
     //-----------------------------------------------------------------------
     // STEP 4: NEXT EVENT ESTIMATION (NEE) — direct lighting toward the light
@@ -547,20 +558,23 @@ float3 pathTrace(RayDesc ray, inout uint seed)
     DirectLight directLight;
     sampleDirectLight(sceneInfo, payload.hit.pos, directLight);
 
-    // Light can contribute if it illuminates the front face (N·L > 0)
+    // Light can contribute if it illuminates the front face (N·L > 0), or if the material lets it through
+    // Adapted from https://github.com/nvpro-samples/vk_gltf_renderer/blob/7d31471/shaders/gltf_pathtrace.slang#L717-L735
     float3 contribution = float3(0.0F);
-    bool   nextEventValid = (dot(directLight.direction, payload.hit.nrm) > 0.0f) && directLight.pdf != 0.0f;
+    const bool transmissive = pbrMat.diffuseTransmissionFactor > 0.0f || pbrMat.transmission > 0.0f;
+    bool       nextEventValid =
+        (dot(directLight.direction, payload.hit.nrm) > 0.0f || transmissive) && directLight.pdf != 0.0f;
 
     if(nextEventValid)
     {
-      // Evaluate simplified BSDF (bsdf_functions.h.slang) for the fixed light direction
+      // Evaluate BSDF (bsdf_functions.h.slang) for the fixed light direction
       // k1 = view direction V (toward camera); k2 = light direction L (toward light)
       // ray.Direction points into the scene, so -ray.Direction points back toward the camera.
       BsdfEvaluateData evalData;
       evalData.k1 = -ray.Direction;
       evalData.k2 = directLight.direction;
       evalData.xi = float3(rand(seed), rand(seed), rand(seed));
-      bsdfEvaluateSimple(evalData, pbrMat);
+      bsdfEvaluate(evalData, pbrMat);
 
       // Monte Carlo estimator for direct lighting:
       //   L_direct += throughput * (Li / pdf_light) * MIS * f(ω_i, ω_o)
@@ -585,7 +599,7 @@ float3 pathTrace(RayDesc ray, inout uint seed)
       sampleData.xi = float3(rand(seed), rand(seed), rand(seed));  // Random numbers for lobe selection
 
       // Sample diffuse or glossy lobe and get bsdf/pdf (see bsdf_functions.h.slang)
-      bsdfSampleSimple(sampleData, pbrMat);
+      bsdfSample(sampleData, pbrMat);
 
       if(sampleData.event_type == BSDF_EVENT_ABSORB)
       {
@@ -602,6 +616,11 @@ float3 pathTrace(RayDesc ray, inout uint seed)
         // Offset next ray origin along geometric normal (avoids self-intersection)
         float3 offsetDir = dot(ray.Direction, payload.hit.geonrm) > 0.0f ? payload.hit.geonrm : -payload.hit.geonrm;
         ray.Origin       = safeOffsetRay(payload.hit.pos, offsetDir, payload.hit.offsetDistance);
+
+        // Adapted from https://github.com/nvpro-samples/vk_gltf_renderer/blob/7d31471/shaders/gltf_pathtrace.slang#L827-L845
+        bool isTransmission = (sampleData.event_type & BSDF_EVENT_TRANSMISSION) != 0;
+        if(isTransmission && pbrMat.thickness > 0.0F)
+          isInside = !isInside;
       }
     }
 
