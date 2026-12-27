@@ -1,5 +1,7 @@
 # engine
 
+![Screenshot](docs/screenshot.jpg)
+
 Requires Visual Studio 2026 with the "Desktop development with C++" workload and the Vulkan SDK 1.4.341+.
 
 ```sh
