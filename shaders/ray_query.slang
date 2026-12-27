@@ -29,7 +29,7 @@
 // Key Features:
 // - Unidirectional path tracing with importance sampling
 // - Full glTF BSDF (nvshaders/bsdf_functions.h.slang)
-// - Next Event Estimation (NEE) with Multiple Importance Sampling (MIS)
+// - Next Event Estimation (NEE)
 // - Multiple light types (directional, point, spot) with proper attenuation
 // - Procedural sky system with sun/atmosphere simulation
 // - Russian roulette path termination for unbiased rendering
@@ -61,7 +61,7 @@
 #include "third_party/vk_raytracing_tutorial_KHR/common/shaders/gltf_accessor.h.slang"
 
 // nvpro_core2 utilities kept minimal on purpose
-#include "nvshaders/bsdf_functions.h.slang"  // bsdfEvaluate, bsdfSample, DIRAC
+#include "nvshaders/bsdf_functions.h.slang"  // bsdfEvaluate, bsdfSample
 #include "nvshaders/gltf_vertex_access.h.slang"
 #include "nvshaders/light_contrib.h.slang"  // singleLightContribution
 #include "nvshaders/pbr_material_eval.h.slang"
@@ -103,15 +103,13 @@ static const float RR_PCONT_CAP   = 0.95f;   // Cap on continuation probability
 //
 // - direction:        unit vector from the shading point toward the light (ω_i)
 // - radianceOverPdf:  light radiance L_i already divided by the light-sampling PDF
-//                     (for a directional/sun light with PDF = DIRAC, this is simply color * intensity)
+//                     (for a directional/sun light, this is simply color * intensity)
 // - distance:         ray parameter to the light (INFINITE for directional lights)
-// - pdf:              light sampling PDF (DIRAC = -1 for delta lights like the sun)
 struct DirectLight
 {
   float3 direction;        // Direction from surface point to the light
   float3 radianceOverPdf;  // Radiance over PDF (Li / pdf_light)
   float  distance;         // Distance to the light (INFINITE for directional)
-  float  pdf;              // Probability of sampling this light direction
 };
 
 //-----------------------------------------------------------------------
@@ -185,8 +183,6 @@ void sampleDirectLight(GltfSceneInfo* sceneInfo, float3 worldPos, inout uint see
   directLight.direction = -contrib.incidentVector;
   directLight.distance  = contrib.distance;
   directLight.radianceOverPdf = contrib.intensity / selectionPdf;
-  // No BSDF ray can reach a punctual light, so treat as delta
-  directLight.pdf = DIRAC;
 }
 
 // Hit state information - processed intersection data ready for shading
@@ -500,8 +496,6 @@ bool traceShadow(RayDesc ray, inout uint seed)
 // Lighting strategy (same bounce order as vk_gltf_renderer/gltf_pathtrace.slang):
 // - Direct lighting:  Next Event Estimation (NEE) — explicitly sample the light
 // - Indirect lighting: BSDF importance sampling — sample a new bounce direction
-// - MIS combines light and BSDF strategies when both can hit the same direction
-// - For delta lights (directional/sun): MIS weight = 1.0 (BSDF cannot randomly hit the sun)
 //
 // Per-bounce order (important for correctness):
 //   NEE eval -> BSDF sample -> shadow test -> Russian roulette
@@ -582,9 +576,9 @@ float3 pathTrace(RayDesc ray, inout uint seed)
 
     // Light can contribute if it illuminates the front face (N·L > 0), or if the material lets it through
     // Adapted from https://github.com/nvpro-samples/vk_gltf_renderer/blob/7d31471/shaders/gltf_pathtrace.slang#L717-L735
-    float3     contribution = float3(0.0F);
-    const bool transmissive = pbrMat.diffuseTransmissionFactor > 0.0f || pbrMat.transmission > 0.0f;
-    bool nextEventValid = (dot(directLight.direction, payload.hit.nrm) > 0.0f || transmissive) && directLight.pdf != 0.0f;
+    float3     contribution   = float3(0.0F);
+    const bool transmissive   = pbrMat.diffuseTransmissionFactor > 0.0f || pbrMat.transmission > 0.0f;
+    bool       nextEventValid = dot(directLight.direction, payload.hit.nrm) > 0.0f || transmissive;
 
     if(nextEventValid)
     {
@@ -598,12 +592,11 @@ float3 pathTrace(RayDesc ray, inout uint seed)
       bsdfEvaluate(evalData, pbrMat);
 
       // Monte Carlo estimator for direct lighting:
-      //   L_direct += throughput * (Li / pdf_light) * MIS * f(ω_i, ω_o)
+      //   L_direct += throughput * (Li / pdf_light) * f(ω_i, ω_o)
       // bsdf_diffuse and bsdf_glossy already include cos(theta) (N·L)
       if(evalData.pdf > 0.0)
       {
-        const float  misWeight = (directLight.pdf == DIRAC) ? 1.0F : directLight.pdf / (directLight.pdf + evalData.pdf);
-        const float3 w         = throughput * directLight.radianceOverPdf * misWeight;
+        const float3 w = throughput * directLight.radianceOverPdf;
         contribution += w * evalData.bsdf_diffuse;
         contribution += w * evalData.bsdf_glossy;
       }
