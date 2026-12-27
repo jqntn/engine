@@ -269,9 +269,9 @@ HitState getHitState(const GltfRenderPrimitive mesh, float2 barycentricCoords, f
 // Uses Vulkan ray query extension for inline ray tracing within compute shader
 void traceRay(RayDesc ray, inout HitPayload payload)
 {
-  // Initialize inline ray query with no special flags
+  // Initialize inline ray query
   RayQuery<RAY_FLAG_NONE> q;
-  q.TraceRayInline(topLevelAS, RAY_FLAG_NONE, 0xFF, ray);
+  q.TraceRayInline(topLevelAS, RAY_FLAG_CULL_BACK_FACING_TRIANGLES, 0xFF, ray);
 
   // Process all potential intersections along the ray
   while(q.Proceed())
