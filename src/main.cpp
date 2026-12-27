@@ -200,7 +200,7 @@ public:
     setMaterial(model.materials[sphereMaterial], {0.8, 0.2, 0.2, 1.0}, 0.05, 0.95);
 
     addMesh(model, nvutils::createCube(), glm::scale(glm::mat4(1), glm::vec3(10.0f, 0.01f, 10.0f)), floorMaterial);
-    addMesh(model, nvutils::createSphereUv(10, 10),
+    addMesh(model, nvutils::createSphereUv(10, 64, 32),
             glm::scale(glm::translate(glm::mat4(1), glm::vec3(1.5f, 0.5f, 0.0f)), glm::vec3(0.1f, 0.1f, 0.1f)), sphereMaterial);
 
     sortLights(model);
