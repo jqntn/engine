@@ -189,7 +189,6 @@ public:
     m_sceneVk.init(&m_allocator, &m_samplerPool);
 
     VkCommandBuffer cmd = m_app->createTempCmdBuffer();
-    // From https://github.com/nvpro-samples/vk_mini_samples/blob/c78df0c/samples/gltf_raytrace/gltf_raytrace.cpp#L423
     m_sceneVk.create(cmd, m_stagingUploader, m_scene, false);
     m_stagingUploader.cmdUploadAppended(cmd);
     m_app->submitAndWaitTempCmdBuffer(cmd);
@@ -240,7 +239,6 @@ public:
   {
     RtBase::createRaytraceDescriptorLayout();
 
-    // Adapted from https://github.com/nvpro-samples/vk_mini_samples/blob/c78df0c/samples/gltf_raytrace/gltf_raytrace.cpp#L501-L511
     nvvk::DescriptorBindings bindings;
     bindings.addBinding(shaderio::BindingPoints::eTextures, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, m_sceneVk.nbTextures(),
                         VK_SHADER_STAGE_ALL);
@@ -249,7 +247,6 @@ public:
     NVVK_DBG_NAME(m_textureDescPack.getPool());
     NVVK_DBG_NAME(m_textureDescPack.getSet(0));
 
-    // Adapted from https://github.com/nvpro-samples/vk_mini_samples/blob/c78df0c/samples/gltf_raytrace/gltf_raytrace.cpp#L576-L587
     nvvk::WriteSetContainer write{};
     write.append(m_textureDescPack.makeWrite(shaderio::BindingPoints::eTextures), m_sceneVk.textures().data());
     vkUpdateDescriptorSets(m_app->getDevice(), write.size(), write.data(), 0, nullptr);
@@ -391,7 +388,6 @@ int main(int argc, char** argv)
   VkPhysicalDeviceAccelerationStructureFeaturesKHR accelFeature{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR};
   VkPhysicalDeviceRayTracingPipelineFeaturesKHR rtPipelineFeature{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_TRACING_PIPELINE_FEATURES_KHR};
   VkPhysicalDeviceRayQueryFeaturesKHR rayqueryFeature{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR};
-  // From https://github.com/nvpro-samples/vk_mini_samples/blob/c78df0c/samples/gltf_raytrace/gltf_raytrace.cpp#L727-L728
   VkPhysicalDeviceComputeShaderDerivativesFeaturesKHR computeDerivativesFeature{
       VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_COMPUTE_SHADER_DERIVATIVES_FEATURES_KHR};
 
