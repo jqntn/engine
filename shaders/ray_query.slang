@@ -212,7 +212,7 @@ HitState getHitState(const GltfRenderPrimitive mesh, float2 barycentricCoords, f
 
   // Calculate geometric normal from triangle edges (face normal)
   float3 geonrmObj = normalize(cross(pos1 - pos0, pos2 - pos0));
-  hit.geonrm       = normalize(mul(float4(geonrmObj, 0.0), objectToWorld4x3).xyz);
+  hit.geonrm       = normalize(mul(worldToObject4x3, geonrmObj).xyz);
 
   // Interpolate vertex normals and transform to world space
   // Note: normals are transformed using the inverse-transpose matrix
