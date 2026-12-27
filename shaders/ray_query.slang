@@ -210,21 +210,27 @@ HitState getHitState(const GltfRenderPrimitive mesh, float2 barycentricCoords, f
   hit.pos       = float3(mul(float4(posObj, 1.0), objectToWorld4x3));
 
 
+  // Calculate geometric normal from triangle edges (face normal)
+  float3 geonrmObj = normalize(cross(pos1 - pos0, pos2 - pos0));
+  hit.geonrm       = normalize(mul(float4(geonrmObj, 0.0), objectToWorld4x3).xyz);
+
   // Interpolate vertex normals and transform to world space
   // Note: normals are transformed using the inverse-transpose matrix
-  float3 nrm0   = getVertexNormal(mesh, indices.x);
-  float3 nrm1   = getVertexNormal(mesh, indices.y);
-  float3 nrm2   = getVertexNormal(mesh, indices.z);
+  float3 nrm0 = geonrmObj;
+  float3 nrm1 = geonrmObj;
+  float3 nrm2 = geonrmObj;
+  if(hasVertexNormal(mesh))
+  {
+    nrm0 = getVertexNormal(mesh, indices.x);
+    nrm1 = getVertexNormal(mesh, indices.y);
+    nrm2 = getVertexNormal(mesh, indices.z);
+  }
   float3 nrmObj = normalize(interpolateBarycentric(nrm0, nrm1, nrm2, barycentrics));
   hit.nrm       = normalize(mul(worldToObject4x3, nrmObj).xyz);
 
   // Hacking the shadow terminator
   float3 shadowPos = pointOffset(posObj, pos0, pos1, pos2, nrm0, nrm1, nrm2, barycentrics);
   hit.shadowPos    = float3(mul(float4(shadowPos, 1.0), objectToWorld4x3));
-
-  // Calculate geometric normal from triangle edges (face normal)
-  float3 geonrmObj = normalize(cross(pos1 - pos0, pos2 - pos0));
-  hit.geonrm       = normalize(mul(float4(geonrmObj, 0.0), objectToWorld4x3).xyz);
 
   const float3 worldEdge1   = mul(float4(pos1 - pos0, 0.0), objectToWorld4x3);
   const float3 worldEdge2   = mul(float4(pos2 - pos0, 0.0), objectToWorld4x3);
