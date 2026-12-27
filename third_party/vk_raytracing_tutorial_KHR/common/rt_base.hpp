@@ -15,6 +15,8 @@
  *
  * SPDX-FileCopyrightText: Copyright (c) 2023-2026, NVIDIA CORPORATION.
  * SPDX-License-Identifier: Apache-2.0
+ *
+ * Modified from rt_base.hpp (https://github.com/nvpro-samples/vk_raytracing_tutorial_KHR)
  */
 
 //
@@ -319,6 +321,11 @@ public:
           {
             modified |= PE::SliderAngle("Cone Angle", &sceneInfo.punctualLights[0].coneAngle, 0.f, 90.f, "%.2f",
                                         ImGuiSliderFlags_None, "Cone angle of the spot light");
+          }
+          if(sceneInfo.punctualLights[0].type != shaderio::GltfLightType::eDirectional)
+          {
+            modified |= PE::SliderFloat("Light Radius", &m_pushValues.lightRadius, 0.0f, 2.0f, "%.2f",
+                                        ImGuiSliderFlags_None, "Radius of the light, 0 for hard shadows");
           }
           PE::end();
         }
