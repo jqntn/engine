@@ -62,6 +62,7 @@
 // nvpro_core2 utilities kept minimal on purpose
 #include "nvshaders/bsdf_functions.h.slang"    // bsdfEvaluateSimple, bsdfSampleSimple, DIRAC
 #include "nvshaders/gltf_vertex_access.h.slang"
+#include "nvshaders/pbr_material_eval.h.slang"
 #include "nvshaders/random.h.slang"            // rand(), xxhash32
 #include "nvshaders/sky_functions.h.slang"   // evalSimpleSky
 
@@ -82,9 +83,6 @@
 
 // Maximum luminance per path sample; higher values reduce fireflies but may bias bright highlights
 #define FIREFLY_CLAMP_THRESHOLD 10.0f
-
-// From https://github.com/nvpro-samples/nvpro_core2/blob/ae972e7/nvshaders/pbr_material_eval.h.slang#L167
-#define MICROFACET_MIN_ROUGHNESS 0.0014142f
 
 //-----------------------------------------------------------------------
 // PATH TRACING TUNING CONSTANTS
@@ -128,10 +126,9 @@ PbrMaterial pbrMaterialFromGltf(GltfShadeMaterial material, HitState hit, float 
     metallic = metallicOverride;
   if(roughnessOverride >= 0.0)
     roughness = roughnessOverride;
-  PbrMaterial mat        = defaultPbrMaterial(material.pbrBaseColorFactor.xyz, metallic, roughness, hit.nrm, hit.geonrm);
-  float       roughness2 = max(roughness * roughness, MICROFACET_MIN_ROUGHNESS);
-  mat.roughness          = float2(roughness2);
-  return mat;
+  // From https://github.com/nvpro-samples/nvpro_core2/blob/ae972e7/nvshaders/pbr_material_eval.h.slang#L243
+  roughness = max(roughness, MICROFACET_MIN_ROUGHNESS);
+  return defaultPbrMaterial(material.pbrBaseColorFactor.xyz, metallic, roughness, hit.nrm, hit.geonrm);
 }
 
 //-----------------------------------------------------------------------
