@@ -15,6 +15,8 @@
  *
  * SPDX-FileCopyrightText: Copyright (c) 2023-2026, NVIDIA CORPORATION.
  * SPDX-License-Identifier: Apache-2.0
+ *
+ * Modified from 16_ray_query.cpp (https://github.com/nvpro-samples/vk_raytracing_tutorial_KHR)
  */
 
 // #define USE_NSIGHT_AFTERMATH
