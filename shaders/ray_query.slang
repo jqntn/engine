@@ -159,6 +159,17 @@ void sampleDirectLight(GltfSceneInfo* sceneInfo, float3 worldPos, inout uint see
   else
     light.angularSizeOrInvRange = pushConst.lightAngularSize;
 
+  // Pick one of the glTF lights if the scene has any
+  float     selectionPdf = 1.0F;
+  const int numPunctual  = pushConst.gltfScene.numLights;
+  if(sceneInfo.useSky == 0 && numPunctual > 0)
+  {
+    int lightIndex  = min(int(rand(seed) * numPunctual), numPunctual - 1);
+    light           = pushConst.gltfScene.lights[lightIndex];
+    light.direction = normalize(light.direction);
+    selectionPdf    = 1.0F / numPunctual;
+  }
+
   // Sky override: replace punctual light with sun parameters
   if(sceneInfo.useSky == 1)
   {
@@ -169,12 +180,12 @@ void sampleDirectLight(GltfSceneInfo* sceneInfo, float3 worldPos, inout uint see
     light.angularSizeOrInvRange = sceneInfo.skySimpleParam.angularSizeOfLight;
   }
 
-  // Adapted from https://github.com/nvpro-samples/vk_gltf_renderer/blob/7d31471/shaders/pathtrace_functions.h.slang#L843-L851
+  // Adapted from https://github.com/nvpro-samples/vk_gltf_renderer/blob/7d31471/shaders/pathtrace_functions.h.slang#L838-L851
   LightContrib contrib  = singleLightContribution(light, worldPos, -light.direction, float2(rand(seed), rand(seed)));
   directLight.direction = -contrib.incidentVector;
   directLight.distance  = contrib.distance;
-  directLight.radianceOverPdf = contrib.intensity;
-  // Tutorial uses a single known light (not stochastic light selection), so treat as delta
+  directLight.radianceOverPdf = contrib.intensity / selectionPdf;
+  // No BSDF ray can reach a punctual light, so treat as delta
   directLight.pdf = DIRAC;
 }
 

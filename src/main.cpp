@@ -168,6 +168,20 @@ public:
     pbr.roughnessFactor                 = roughness;
   }
 
+  static void sortLights(tinygltf::Model& model)
+  {
+    std::vector<tinygltf::Light> lights;
+    for(int sceneNode : model.scenes[std::max(model.defaultScene, 0)].nodes)
+    {
+      tinygltf::utils::traverseSceneGraph(model, sceneNode, glm::mat4(1), nullptr, [&](int nodeID, const glm::mat4&) {
+        lights.push_back(model.lights[model.nodes[nodeID].light]);
+        model.nodes[nodeID].light = static_cast<int>(lights.size()) - 1;
+        return false;
+      });
+    }
+    model.lights = std::move(lights);
+  }
+
   void createScene() override
   {
     SCOPED_TIMER(__FUNCTION__);
@@ -189,6 +203,7 @@ public:
     addMesh(model, nvutils::createSphereUv(10, 10),
             glm::scale(glm::translate(glm::mat4(1), glm::vec3(1.5f, 0.5f, 0.0f)), glm::vec3(0.1f, 0.1f, 0.1f)), sphereMaterial);
 
+    sortLights(model);
     m_scene.takeModel(std::move(model));
     m_sceneVk.init(&m_allocator, &m_samplerPool);
 
@@ -204,7 +219,7 @@ public:
 
     m_cameraManip->setCamera(
         {{-1.8179423, 1.0988777, 2.4955902}, {0.15707326, 0.9963042, 0.089965165}, {0, 1, 0}, {60}, {0.01, 100}});
-    m_sceneResource.sceneInfo.useSky = true;
+    m_sceneResource.sceneInfo.useSky = m_scene.getRenderLights().empty();
 
     m_sceneResource.sceneInfo.punctualLights[0].position  = {2.0f, 4.0f, 4.0f};
     m_sceneResource.sceneInfo.punctualLights[0].direction = {.7f, 1.0f, 1.0f};
