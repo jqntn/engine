@@ -448,6 +448,10 @@ float3 pathTrace(RayDesc ray, inout uint seed)
     PbrMaterial pbrMat = pbrMaterialFromGltf(material, payload.hit, pushConst.metallicRoughnessOverride.x,
                                              pushConst.metallicRoughnessOverride.y);
 
+    // Adding emissive
+    // From https://github.com/nvpro-samples/vk_mini_samples/blob/c78df0c/samples/gltf_raytrace/shaders/gltf_pathtrace.slang#L394-L395
+    radiance += pbrMat.emissive * throughput;
+
     //-----------------------------------------------------------------------
     // STEP 4: NEXT EVENT ESTIMATION (NEE) — direct lighting toward the light
     //-----------------------------------------------------------------------
