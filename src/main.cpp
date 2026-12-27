@@ -54,7 +54,7 @@ public:
       : m_modelFilename(modelFilename)
       , m_profilerManager(profilerManager)
   {
-    m_slangCapabilities = {"spvRayQueryKHR"};
+    m_slangCapabilities = {"spvRayQueryKHR", "nonuniformqualifier"};
   }
   ~Rt16RayQuery() override = default;
 

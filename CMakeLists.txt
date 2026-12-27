@@ -34,7 +34,7 @@ compile_slang("${SHADER_FILES}" "${CMAKE_BINARY_DIR}/_autogen"
   HEADERS_VAR SHADER_HEADERS
   OPTIMIZATION_LEVEL 0
   DEBUG_LEVEL 2
-  CAPABILITIES spvGroupNonUniformBallot spvGroupNonUniformArithmetic spvGroupNonUniform spvRayQueryKHR
+  CAPABILITIES spvGroupNonUniformBallot spvGroupNonUniformArithmetic spvGroupNonUniform spvRayQueryKHR nonuniformqualifier
   EXTRA_FLAGS "-I${NVSHADERS_DIR}" "-I${CMAKE_SOURCE_DIR}"
 )
 

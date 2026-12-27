@@ -309,12 +309,64 @@ HitState getHitState(const GltfRenderPrimitive mesh, float2 barycentricCoords, f
   return hit;
 }
 
+//----------------------------------------------------------
+// Testing if the hit is opaque or alpha-transparent
+// Return 1.0 if it is opaque
+//----------------------------------------------------------
+// Adapted from https://github.com/nvpro-samples/vk_gltf_renderer/blob/7d31471/shaders/pathtrace_functions.h.slang#L280-L343
+float getOpacity(GltfRenderNode renderNode, GltfRenderPrimitive renderPrim, int triangleID, float3 barycentrics)
+{
+  uint               matIndex  = max(0, renderNode.materialID);
+  GltfShadeMaterial* materials = pushConst.gltfScene->materials;
+  GltfShadeMaterial  mat       = materials[matIndex];
+  GltfTextureInfo*   texInfos  = pushConst.gltfScene->textureInfos;
+
+  if(mat.alphaMode == AlphaMode::eAlphaModeOpaque)
+    return 1.0;
+
+  uint3 triangleIndex = getTriangleIndices(renderPrim, triangleID);
+
+  float baseColorAlpha = 1;
+  if(mat.usePbrSpecularGlossiness != 0)
+  {
+    baseColorAlpha = mat.pbrDiffuseFactor.a;
+    if(isTexturePresent(mat.pbrDiffuseTexture))
+    {
+      GltfTextureInfo texInfo = texInfos[mat.pbrDiffuseTexture];
+      float2          uv = getInterpolatedVertexTexCoord(renderPrim, texInfo.texCoord, triangleIndex, barycentrics);
+      uv                 = mul(float3(uv, 1), texInfo.uvTransform).xy;
+      baseColorAlpha *= textures[NonUniformResourceIndex(texInfo.index)].SampleLevel(uv, 0.0f).a;
+    }
+  }
+  else
+  {
+    baseColorAlpha = mat.pbrBaseColorFactor.a;
+    if(isTexturePresent(mat.pbrBaseColorTexture))
+    {
+      GltfTextureInfo texInfo = texInfos[mat.pbrBaseColorTexture];
+      float2          uv = getInterpolatedVertexTexCoord(renderPrim, texInfo.texCoord, triangleIndex, barycentrics);
+      uv                 = mul(float3(uv, 1), texInfo.uvTransform).xy;
+
+      baseColorAlpha *= textures[NonUniformResourceIndex(texInfo.index)].SampleLevel(uv, 0.0f).a;
+    }
+  }
+
+  baseColorAlpha *= getInterpolatedVertexColor(renderPrim, triangleIndex, barycentrics).a;
+
+  if(mat.alphaMode == AlphaMode::eAlphaModeMask)
+  {
+    return baseColorAlpha >= mat.alphaCutoff ? 1.0 : 0.0;
+  }
+
+  return baseColorAlpha;
+}
+
 //-----------------------------------------------------------------------
 // RAY TRACING - Inline ray query implementation
 //-----------------------------------------------------------------------
 // Shoot a ray and return the information of the closest hit
 // Uses Vulkan ray query extension for inline ray tracing within compute shader
-void traceRay(RayDesc ray, inout HitPayload payload)
+void traceRay(RayDesc ray, inout HitPayload payload, inout uint seed)
 {
   // Initialize inline ray query
   RayQuery<RAY_FLAG_NONE> q;
@@ -324,9 +376,23 @@ void traceRay(RayDesc ray, inout HitPayload payload)
   // Process all potential intersections along the ray
   while(q.Proceed())
   {
-    // For non-opaque triangles, force them to be opaque (simplified alpha handling)
-    if(q.CandidateType() == CANDIDATE_NON_OPAQUE_TRIANGLE)
-      q.CommitNonOpaqueTriangleHit();  // Accept all intersections as solid
+    // Adapted from https://github.com/nvpro-samples/vk_gltf_renderer/blob/7d31471/shaders/raytracer_interface.h.slang#L91-L118
+    int    instanceID   = q.CandidateInstanceIndex();
+    int    renderPrimID = q.CandidateInstanceID();
+    int    triangleID   = q.CandidatePrimitiveIndex();
+    float2 bary         = q.CandidateTriangleBarycentrics();
+
+    // Barycentric coordinate on the triangle
+    const float3 barycentrics = float3(1.0 - bary.x - bary.y, bary.x, bary.y);
+
+    GltfRenderNode      renderNode = pushConst.gltfScene->renderNodes[instanceID];
+    GltfRenderPrimitive renderPrim = pushConst.gltfScene->renderPrimitives[renderPrimID];
+
+    float opacity = getOpacity(renderNode, renderPrim, triangleID, barycentrics);
+
+    // do alpha blending the stochastically way
+    if(rand(seed) <= opacity)
+      q.CommitNonOpaqueTriangleHit();
   }
 
   // Check if ray hit any geometry
@@ -368,7 +434,7 @@ void traceRay(RayDesc ray, inout HitPayload payload)
 //-----------------------------------------------------------------------
 // Shadow ray - return true if a ray hits anything
 // Uses early termination flags for maximum performance
-bool traceShadow(RayDesc ray)
+bool traceShadow(RayDesc ray, inout uint seed)
 {
   // Use optimized ray query for shadow testing - terminates at first hit
   RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> q;
@@ -377,9 +443,23 @@ bool traceShadow(RayDesc ray)
   // Process intersections (simplified for shadow rays)
   while(q.Proceed())
   {
-    // For non-opaque triangles, force them to be opaque (simplified alpha handling)
-    if(q.CandidateType() == CANDIDATE_NON_OPAQUE_TRIANGLE)
-      q.CommitNonOpaqueTriangleHit();  // Accept intersection as solid
+    // Adapted from https://github.com/nvpro-samples/vk_gltf_renderer/blob/7d31471/shaders/raytracer_interface.h.slang#L163-L176
+    int    instanceID   = q.CandidateInstanceIndex();
+    int    renderPrimID = q.CandidateInstanceID();
+    int    triangleID   = q.CandidatePrimitiveIndex();
+    float2 bary         = q.CandidateTriangleBarycentrics();
+
+    // Barycentric coordinate on the triangle
+    const float3 barycentrics = float3(1.0 - bary.x - bary.y, bary.x, bary.y);
+
+    GltfRenderNode      renderNode = pushConst.gltfScene->renderNodes[instanceID];
+    GltfRenderPrimitive renderPrim = pushConst.gltfScene->renderPrimitives[renderPrimID];
+
+    float opacity = getOpacity(renderNode, renderPrim, triangleID, barycentrics);
+
+    // do alpha blending the stochastically way
+    if(rand(seed) < opacity)
+      q.CommitNonOpaqueTriangleHit();
   }
 
   // Return true if any intersection was found (surface is in shadow)
@@ -418,7 +498,7 @@ float3 pathTrace(RayDesc ray, inout uint seed)
     //-----------------------------------------------------------------------
     // STEP 1: Trace ray into the scene
     //-----------------------------------------------------------------------
-    traceRay(ray, payload);
+    traceRay(ray, payload, seed);
 
     //-----------------------------------------------------------------------
     // STEP 2: Environment hit — ray escaped without hitting geometry
@@ -543,7 +623,7 @@ float3 pathTrace(RayDesc ray, inout uint seed)
       shadowRay.TMin      = 0.0;  // Safe with the offsetRay
       shadowRay.TMax      = directLight.distance;
 
-      if(!traceShadow(shadowRay))
+      if(!traceShadow(shadowRay, seed))
       {
         radiance += contribution;
       }
