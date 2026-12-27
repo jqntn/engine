@@ -53,6 +53,8 @@
 // Common base class (see 02_basic)
 #include "common/rt_base.hpp"
 
+#include <GLFW/glfw3.h>
+
 
 //---------------------------------------------------------------------------------------
 // Ray Tracing Tutorial - 16 Ray Query
@@ -346,15 +348,28 @@ int main(int argc, char** argv)
   }
 
   // Setting up the application
-  appInfo.name           = "Ray Tracing Tutorial - 16 Ray Query";
+  appInfo.name           = "engine";
+  appInfo.windowSize     = {1280, 720};
   appInfo.instance       = vkContext->getInstance();
   appInfo.device         = vkContext->getDevice();
   appInfo.physicalDevice = vkContext->getPhysicalDevice();
   appInfo.queues         = vkContext->getQueueInfos();
 
   // Create the application
+  if(!appInfo.headless)
+  {
+    glfwInit();
+    glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
+  }
+
   nvapp::Application application;
   application.init(appInfo);
+
+  if(!appInfo.headless)
+  {
+    glfwMaximizeWindow(application.getWindowHandle());
+    glfwShowWindow(application.getWindowHandle());
+  }
 
   // Elements added to the application
   auto tutorial   = std::make_shared<Rt16RayQuery>();          // Our tutorial element
