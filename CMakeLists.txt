@@ -62,7 +62,6 @@ copy_to_runtime_and_install(engine
 )
 install(DIRECTORY third_party/vk_raytracing_tutorial_KHR/common/shaders DESTINATION third_party/vk_raytracing_tutorial_KHR/common)
 install(FILES third_party/vk_raytracing_tutorial_KHR/common/io_gltf.h DESTINATION third_party/vk_raytracing_tutorial_KHR/common)
-install(DIRECTORY third_party/vk_gltf_renderer DESTINATION third_party)
 
 install(FILES LICENSE LICENSE-Apache-2.0 DESTINATION .)
 install(DIRECTORY ${nvpro_core2_SOURCE_DIR}/PACKAGE-LICENSES DESTINATION .)
