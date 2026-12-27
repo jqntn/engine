@@ -26,7 +26,7 @@
 //
 // Key Features:
 // - Unidirectional path tracing with importance sampling
-// - Simplified metallic-roughness BSDF (common/shaders/pbr.h.slang)
+// - Simplified metallic-roughness BSDF (nvshaders/bsdf_functions.h.slang)
 // - Next Event Estimation (NEE) with Multiple Importance Sampling (MIS)
 // - Multiple light types (directional, point, spot) with proper attenuation
 // - Procedural sky system with sun/atmosphere simulation
@@ -54,13 +54,13 @@
 // Where Monte Carlo integration is used to approximate the integral over
 // the hemisphere of incoming light directions.
 
-// Tutorial headers (scene, geometry, lights, simplified PBR)
-#include "common/shaders/pbr.h.slang"          // bsdfEvaluateSimple, bsdfSampleSimple, DIRAC
+// Tutorial headers (scene, geometry, lights)
 #include "common/shaders/ray_common.h.slang"   // generatePrimaryRay (pulls INFINITE via nvshaders/constants)
 #include "common/shaders/gltf_accessor.h.slang"
 #include "common/shaders/light.h.slang"        // processLight() for punctual lights / sky sun
 
 // nvpro_core2 utilities kept minimal on purpose
+#include "nvshaders/bsdf_functions.h.slang"    // bsdfEvaluateSimple, bsdfSampleSimple, DIRAC
 #include "nvshaders/random.h.slang"            // rand(), xxhash32
 #include "nvshaders/sky_functions.h.slang"   // evalSimpleSky
 
@@ -81,6 +81,8 @@
 
 // Maximum luminance per path sample; higher values reduce fireflies but may bias bright highlights
 #define FIREFLY_CLAMP_THRESHOLD 10.0f
+
+#define MICROFACET_MIN_ROUGHNESS 0.0014142f
 
 //-----------------------------------------------------------------------
 // PATH TRACING TUNING CONSTANTS
@@ -111,11 +113,11 @@ struct DirectLight
 };
 
 //-----------------------------------------------------------------------
-// MATERIAL SETUP - Build PbrBaseMaterial from tutorial glTF factors
+// MATERIAL SETUP - Build PbrMaterial from tutorial glTF factors
 //-----------------------------------------------------------------------
-// Uses the simplified BSDF in pbr.h.slang (metallic-roughness, no textures).
+// Uses the simplified BSDF in bsdf_functions.h.slang (metallic-roughness, no textures).
 // vk_gltf_renderer uses the full glTF BSDF with texture fetches instead.
-PbrBaseMaterial pbrMaterialFromGltf(GltfMetallicRoughness material, HitState hit, float metallicOverride, float roughnessOverride)
+PbrMaterial pbrMaterialFromGltf(GltfMetallicRoughness material, HitState hit, float metallicOverride, float roughnessOverride)
 {
   float metallic  = material.metallicFactor;
   float roughness = max(0.0001f, material.roughnessFactor);  // Clamped to avoid divisions by zero
@@ -124,7 +126,10 @@ PbrBaseMaterial pbrMaterialFromGltf(GltfMetallicRoughness material, HitState hit
     metallic = metallicOverride;
   if(roughnessOverride >= 0.0)
     roughness = roughnessOverride;
-  return initPbrBaseMaterial(material.baseColorFactor.xyz, metallic, roughness, hit.nrm, hit.geonrm);
+  PbrMaterial mat        = defaultPbrMaterial(material.baseColorFactor.xyz, metallic, roughness, hit.nrm, hit.geonrm);
+  float       roughness2 = max(roughness * roughness, MICROFACET_MIN_ROUGHNESS);
+  mat.roughness          = float2(roughness2);
+  return mat;
 }
 
 //-----------------------------------------------------------------------
@@ -374,13 +379,13 @@ float3 pathTrace(RayDesc ray, inout uint seed)
     }
 
     //-----------------------------------------------------------------------
-    // STEP 3: Retrieve hit material and build PbrBaseMaterial for BSDF
+    // STEP 3: Retrieve hit material and build PbrMaterial for BSDF
     //-----------------------------------------------------------------------
     GltfInstance          instance = sceneInfo.instances[payload.instanceIndex];
     GltfMetallicRoughness material = sceneInfo.materials[instance.materialIndex];
 
-    PbrBaseMaterial pbrMat = pbrMaterialFromGltf(material, payload.hit, pushConst.metallicRoughnessOverride.x,
-                                                 pushConst.metallicRoughnessOverride.y);
+    PbrMaterial pbrMat = pbrMaterialFromGltf(material, payload.hit, pushConst.metallicRoughnessOverride.x,
+                                             pushConst.metallicRoughnessOverride.y);
 
     //-----------------------------------------------------------------------
     // STEP 4: NEXT EVENT ESTIMATION (NEE) — direct lighting toward the light
@@ -395,7 +400,7 @@ float3 pathTrace(RayDesc ray, inout uint seed)
 
     if(nextEventValid)
     {
-      // Evaluate simplified BSDF (pbr.h.slang) for the fixed light direction
+      // Evaluate simplified BSDF (bsdf_functions.h.slang) for the fixed light direction
       // k1 = view direction V (toward camera); k2 = light direction L (toward light)
       // ray.Direction points into the scene, so -ray.Direction points back toward the camera.
       BsdfEvaluateData evalData;
@@ -426,7 +431,7 @@ float3 pathTrace(RayDesc ray, inout uint seed)
       sampleData.k1 = -ray.Direction;                              // View direction V (toward camera)
       sampleData.xi = float3(rand(seed), rand(seed), rand(seed));  // Random numbers for lobe selection
 
-      // Sample diffuse or glossy lobe and get bsdf/pdf (see pbr.h.slang)
+      // Sample diffuse or glossy lobe and get bsdf/pdf (see bsdf_functions.h.slang)
       bsdfSampleSimple(sampleData, pbrMat);
 
       if(sampleData.event_type == BSDF_EVENT_ABSORB)
