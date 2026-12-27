@@ -244,8 +244,8 @@ public:
     RtBase::createRaytraceDescriptorLayout();
 
     nvvk::DescriptorBindings bindings;
-    bindings.addBinding(shaderio::BindingPoints::eTextures, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, m_sceneVk.nbTextures(),
-                        VK_SHADER_STAGE_ALL);
+    bindings.addBinding(shaderio::BindingPoints::eTextures, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+                        m_sceneVk.nbTextures(), VK_SHADER_STAGE_ALL);
     NVVK_CHECK(m_textureDescPack.init(bindings, m_app->getDevice()));
     NVVK_DBG_NAME(m_textureDescPack.getLayout());
     NVVK_DBG_NAME(m_textureDescPack.getPool());

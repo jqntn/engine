@@ -70,7 +70,8 @@ float3 safeOffsetRay(float3 worldPosition, float3 offsetDirection, float offsetD
 {
   const float3 offset = offsetDistance * offsetDirection;
   float3       origin = worldPosition + offset;
-  [unroll] for(int i = 0; i < 3; i++)
+  [unroll]
+  for(int i = 0; i < 3; i++)
   {
     if(offset[i] > 0.0F)
       origin[i] = nextFloatUp(origin[i]);
