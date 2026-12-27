@@ -18,3 +18,11 @@ To package a standalone copy in `build/_install`:
 ```sh
 cmake --install build
 ```
+
+## References
+
+- [16_ray_query](https://github.com/nvpro-samples/vk_raytracing_tutorial_KHR/tree/v2/raytrace_tutorial/16_ray_query): starting point of the engine
+- [gltf_raytrace](https://github.com/nvpro-samples/vk_mini_samples/tree/main/samples/gltf_raytrace): textures
+- [vk_gltf_renderer](https://github.com/nvpro-samples/vk_gltf_renderer): ray offset and tangents
+- [nvpro_core2](https://github.com/nvpro-samples/nvpro_core2): framework, glTF loading and materials
+- [RTXPT](https://github.com/NVIDIA-RTX/RTXPT): path tracing reference
