@@ -65,7 +65,7 @@
 #include "nvshaders/random.h.slang"            // rand(), xxhash32
 #include "nvshaders/sky_functions.h.slang"   // evalSimpleSky
 
-#include "vk_gltf_renderer/ray_offset.h.slang"
+#include "third_party/vk_gltf_renderer/ray_offset.h.slang"
 
 #include "shaderio.h"
 
