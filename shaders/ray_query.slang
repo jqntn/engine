@@ -57,16 +57,16 @@
 // the hemisphere of incoming light directions.
 
 // Tutorial headers (scene, geometry, lights)
-#include "third_party/vk_raytracing_tutorial_KHR/common/shaders/ray_common.h.slang"   // generatePrimaryRay (pulls INFINITE via nvshaders/constants)
+#include "third_party/vk_raytracing_tutorial_KHR/common/shaders/ray_common.h.slang"  // generatePrimaryRay (pulls INFINITE via nvshaders/constants)
 #include "third_party/vk_raytracing_tutorial_KHR/common/shaders/gltf_accessor.h.slang"
-#include "third_party/vk_raytracing_tutorial_KHR/common/shaders/light.h.slang"        // processLight() for punctual lights / sky sun
+#include "third_party/vk_raytracing_tutorial_KHR/common/shaders/light.h.slang"  // processLight() for punctual lights / sky sun
 
 // nvpro_core2 utilities kept minimal on purpose
-#include "nvshaders/bsdf_functions.h.slang"    // bsdfEvaluate, bsdfSample, DIRAC
+#include "nvshaders/bsdf_functions.h.slang"  // bsdfEvaluate, bsdfSample, DIRAC
 #include "nvshaders/gltf_vertex_access.h.slang"
 #include "nvshaders/pbr_material_eval.h.slang"
-#include "nvshaders/random.h.slang"            // rand(), xxhash32
-#include "nvshaders/sky_functions.h.slang"   // evalSimpleSky
+#include "nvshaders/random.h.slang"         // rand(), xxhash32
+#include "nvshaders/sky_functions.h.slang"  // evalSimpleSky
 
 #include "ray_offset.h.slang"
 #include "shaderio.h"
@@ -91,9 +91,9 @@
 //-----------------------------------------------------------------------
 // Russian roulette is only applied after RR_MIN_DEPTH surface bounces so that
 // short paths (direct view + one bounce) are never randomly killed.
-static const int   RR_MIN_DEPTH   = 3;      // Minimum bounces before Russian roulette
-static const float RR_PCONT_FLOOR = 0.001f; // Added to max(throughput) for continuation probability
-static const float RR_PCONT_CAP   = 0.95f;  // Cap on continuation probability
+static const int   RR_MIN_DEPTH   = 3;       // Minimum bounces before Russian roulette
+static const float RR_PCONT_FLOOR = 0.001f;  // Added to max(throughput) for continuation probability
+static const float RR_PCONT_CAP   = 0.95f;   // Cap on continuation probability
 
 //-----------------------------------------------------------------------
 // DIRECT LIGHT SAMPLE - Input to Next Event Estimation (NEE)
@@ -168,10 +168,10 @@ float computeEnvHitMisWeight(float lastSamplePdf, float envPdf)
 // Hit state information - processed intersection data ready for shading
 struct HitState
 {
-  float3 pos       = float3(0);  // World-space hit position
-  float3 nrm       = float3(0);  // Shading normal (interpolated and transformed)
-  float3 geonrm    = float3(0);  // Geometric normal (face normal, for back-face detection)
-  float3 shadowPos = float3(0);  // Shadow position
+  float3 pos            = float3(0);  // World-space hit position
+  float3 nrm            = float3(0);  // Shading normal (interpolated and transformed)
+  float3 geonrm         = float3(0);  // Geometric normal (face normal, for back-face detection)
+  float3 shadowPos      = float3(0);  // Shadow position
   float  offsetDistance = 0.0;
   float2 uv[2];
   float4 color     = float4(1);
@@ -260,25 +260,27 @@ HitState getHitState(const GltfRenderPrimitive mesh, float2 barycentricCoords, f
     tng[1]   = t;
     tng[2]   = t;
   }
-  float3 tangent       = float3(mul(float4(mixBary(tng[0].xyz, tng[1].xyz, tng[2].xyz, barycentrics), 0.0), objectToWorld4x3));
-  float  bitangentSign = tng[0].w;
+  float3 tangent = float3(mul(float4(mixBary(tng[0].xyz, tng[1].xyz, tng[2].xyz, barycentrics), 0.0), objectToWorld4x3));
+  float bitangentSign = tng[0].w;
 
   // Hacking the shadow terminator
   // Adapted from https://github.com/nvpro-samples/vk_gltf_renderer/blob/7d31471/shaders/get_hit.h.slang#L142-L152
   const float sideFlip = dot(hit.geonrm, worldRayDirection) < 0.0f ? 1.0f : -1.0f;
   float3 shadowPos = pointOffset(posObj, pos0, pos1, pos2, nrm0 * sideFlip, nrm1 * sideFlip, nrm2 * sideFlip, barycentrics);
-  hit.shadowPos    = float3(mul(float4(shadowPos, 1.0), objectToWorld4x3));
+  hit.shadowPos = float3(mul(float4(shadowPos, 1.0), objectToWorld4x3));
 
   // Adapted from https://github.com/nvpro-samples/vk_gltf_renderer/blob/7d31471/shaders/get_hit.h.slang#L96-L126
-  const float3 worldEdge1   = mul(float4(pos1 - pos0, 0.0), objectToWorld4x3);
-  const float3 worldEdge2   = mul(float4(pos2 - pos0, 0.0), objectToWorld4x3);
-  const float3 worldEdge3   = worldEdge2 - worldEdge1;
-  const float3 objectError  = roundingGamma(7) * (abs(barycentrics.x * pos0) + abs(barycentrics.y * pos1) + abs(barycentrics.z * pos2));
+  const float3 worldEdge1 = mul(float4(pos1 - pos0, 0.0), objectToWorld4x3);
+  const float3 worldEdge2 = mul(float4(pos2 - pos0, 0.0), objectToWorld4x3);
+  const float3 worldEdge3 = worldEdge2 - worldEdge1;
+  const float3 objectError =
+      roundingGamma(7) * (abs(barycentrics.x * pos0) + abs(barycentrics.y * pos1) + abs(barycentrics.z * pos2));
   const float4 normalWeight = mul(abs(objectToWorld4x3), abs(hit.geonrm));
   const float  pointError   = (1.0F + roundingGamma(3)) * dot(normalWeight.xyz, objectError)
-                           + roundingGamma(3) * (dot(normalWeight.xyz, abs(posObj)) + normalWeight.w);
-  const float  triangleSize = sqrt(max(dot(worldEdge1, worldEdge1), max(dot(worldEdge2, worldEdge2), dot(worldEdge3, worldEdge3))));
-  hit.offsetDistance        = pointError + RAY_TEST_ERROR_ULPS * FLOAT_UNIT_ROUNDOFF * triangleSize;
+                              + roundingGamma(3) * (dot(normalWeight.xyz, abs(posObj)) + normalWeight.w);
+  const float  triangleSize =
+      sqrt(max(dot(worldEdge1, worldEdge1), max(dot(worldEdge2, worldEdge2), dot(worldEdge3, worldEdge3))));
+  hit.offsetDistance = pointError + RAY_TEST_ERROR_ULPS * FLOAT_UNIT_ROUNDOFF * triangleSize;
 
   // Ensure geometric normal faces towards the ray origin (front-facing)
   if(dot(hit.geonrm, worldRayDirection) > 0.0f)
@@ -302,7 +304,8 @@ HitState getHitState(const GltfRenderPrimitive mesh, float2 barycentricCoords, f
   // Adapted from https://github.com/nvpro-samples/vk_gltf_renderer/blob/7d31471/shaders/get_hit.h.slang#L192-L200
   const float3 tangentOrtho = tangent - hit.nrm * dot(hit.nrm, tangent);
   const float  orthoLength2 = dot(tangentOrtho, tangentOrtho);
-  hit.tangent   = orthoLength2 > 1e-6 * dot(tangent, tangent) ? tangentOrtho * rsqrt(orthoLength2) : makeFastTangent(hit.nrm).xyz;
+  hit.tangent =
+      orthoLength2 > 1e-6 * dot(tangent, tangent) ? tangentOrtho * rsqrt(orthoLength2) : makeFastTangent(hit.nrm).xyz;
   hit.bitangent = cross(hit.nrm, hit.tangent) * bitangentSign;
 
   return hit;
@@ -489,7 +492,7 @@ float3 pathTrace(RayDesc ray, inout uint seed)
   float3 radiance      = float3(0.0F, 0.0F, 0.0F);  // Accumulated radiance (final pixel color)
   float3 throughput    = float3(1.0F, 1.0F, 1.0F);  // Path throughput (energy along the path)
   float  lastSamplePdf = DIRAC;                     // PDF of last BSDF sample (for environment MIS)
-  int    surfaceDepth  = 0;                       // Number of surface bounces so far
+  int    surfaceDepth  = 0;                         // Number of surface bounces so far
   bool   isInside      = false;
 
   // Main path tracing loop — each iteration is one surface interaction
@@ -560,10 +563,9 @@ float3 pathTrace(RayDesc ray, inout uint seed)
 
     // Light can contribute if it illuminates the front face (N·L > 0), or if the material lets it through
     // Adapted from https://github.com/nvpro-samples/vk_gltf_renderer/blob/7d31471/shaders/gltf_pathtrace.slang#L717-L735
-    float3 contribution = float3(0.0F);
+    float3     contribution = float3(0.0F);
     const bool transmissive = pbrMat.diffuseTransmissionFactor > 0.0f || pbrMat.transmission > 0.0f;
-    bool       nextEventValid =
-        (dot(directLight.direction, payload.hit.nrm) > 0.0f || transmissive) && directLight.pdf != 0.0f;
+    bool nextEventValid = (dot(directLight.direction, payload.hit.nrm) > 0.0f || transmissive) && directLight.pdf != 0.0f;
 
     if(nextEventValid)
     {
@@ -581,9 +583,8 @@ float3 pathTrace(RayDesc ray, inout uint seed)
       // bsdf_diffuse and bsdf_glossy already include cos(theta) (N·L)
       if(evalData.pdf > 0.0)
       {
-        const float misWeight =
-            (directLight.pdf == DIRAC) ? 1.0F : directLight.pdf / (directLight.pdf + evalData.pdf);
-        const float3 w = throughput * directLight.radianceOverPdf * misWeight;
+        const float  misWeight = (directLight.pdf == DIRAC) ? 1.0F : directLight.pdf / (directLight.pdf + evalData.pdf);
+        const float3 w         = throughput * directLight.radianceOverPdf * misWeight;
         contribution += w * evalData.bsdf_diffuse;
         contribution += w * evalData.bsdf_glossy;
       }
@@ -610,8 +611,8 @@ float3 pathTrace(RayDesc ray, inout uint seed)
       {
         // Update throughput with BSDF/PDF ratio (standard path tracing Monte Carlo weight)
         throughput *= sampleData.bsdf_over_pdf;
-        ray.Direction = sampleData.k2;  // Sampled outgoing direction (away from surface, into scene)
-        lastSamplePdf = sampleData.pdf; // Remember PDF for environment MIS on a later miss
+        ray.Direction = sampleData.k2;   // Sampled outgoing direction (away from surface, into scene)
+        lastSamplePdf = sampleData.pdf;  // Remember PDF for environment MIS on a later miss
 
         // Offset next ray origin along geometric normal (avoids self-intersection)
         float3 offsetDir = dot(ray.Direction, payload.hit.geonrm) > 0.0f ? payload.hit.geonrm : -payload.hit.geonrm;
@@ -662,7 +663,7 @@ float3 pathTrace(RayDesc ray, inout uint seed)
     {
       float rrPcont = min(max(throughput.x, max(throughput.y, throughput.z)) + RR_PCONT_FLOOR, RR_PCONT_CAP);
       if(rand(seed) >= rrPcont)
-        break;  // Terminate — path unlikely to contribute much more
+        break;                // Terminate — path unlikely to contribute much more
       throughput /= rrPcont;  // Boost energy of surviving paths
     }
 
