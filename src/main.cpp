@@ -49,16 +49,16 @@
 #include <nvvkgltf/scene_rtx.hpp>
 #include <nvvkgltf/scene_vk.hpp>
 
-class Rt16RayQuery : public RtBase
+class PathTracer : public RtBase
 {
 public:
-  Rt16RayQuery(nvutils::ProfilerManager* profilerManager, const std::filesystem::path& modelFilename)
+  PathTracer(nvutils::ProfilerManager* profilerManager, const std::filesystem::path& modelFilename)
       : m_modelFilename(modelFilename)
       , m_profilerManager(profilerManager)
   {
     m_slangCapabilities = {"spvRayQueryKHR", "nonuniformqualifier"};
   }
-  ~Rt16RayQuery() override = default;
+  ~PathTracer() override = default;
 
   void onAttach(nvapp::Application* app) override
   {
@@ -467,7 +467,7 @@ int main(int argc, char** argv)
     glfwShowWindow(application.getWindowHandle());
   }
 
-  auto tutorial    = std::make_shared<Rt16RayQuery>(&profilerManager, modelFilename);
+  auto tutorial    = std::make_shared<PathTracer>(&profilerManager, modelFilename);
   auto elemCamera  = std::make_shared<nvapp::ElementCamera>();
   auto windowTitle = std::make_shared<nvapp::ElementDefaultWindowTitle>();
   auto windowMenu  = std::make_shared<nvapp::ElementDefaultMenu>();
