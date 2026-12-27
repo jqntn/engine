@@ -463,7 +463,7 @@ public:
   {
     m_bindings.addBinding({.binding         = shaderio::BindingPoints::eTextures,
                            .descriptorType  = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-                           .descriptorCount = 10,
+                           .descriptorCount = m_textureCount,
                            .stageFlags      = VK_SHADER_STAGE_ALL},
                           VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT | VK_DESCRIPTOR_BINDING_UPDATE_UNUSED_WHILE_PENDING_BIT
                               | VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT);
@@ -502,7 +502,7 @@ public:
   //--------------------------------------------------------------------------------------------------
   // Update the textures: this is called when the scene is loaded
   // Textures are updated in the descriptor set (0)
-  void updateTextures()
+  virtual void updateTextures()
   {
     if(m_textures.empty())
       return;
@@ -933,6 +933,7 @@ protected:
   // Scene information buffer (UBO)
   nvsamples::GltfSceneResource m_sceneResource{};  // The GLTF scene resource, contains all the buffers and data for the scene
   std::vector<nvvk::Image> m_textures{};           // Textures used in the scene
+  uint32_t                 m_textureCount = 10;    // Size of the texture array in the descriptor set
 
   nvshaders::SkySimple     m_skySimple{};       // Sky rendering
   nvshaders::Tonemapper    m_tonemapper{};      // Tonemapper for post-processing effects

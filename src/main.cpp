@@ -111,7 +111,6 @@ public:
 
   void sampleDestroy() override
   {
-    m_textureDescPack.deinit();
     m_sceneRtx.deinit();
     m_sceneVk.deinit();
   }
@@ -195,6 +194,7 @@ public:
 
     VkCommandBuffer cmd = m_app->createTempCmdBuffer();
     m_sceneVk.create(cmd, m_stagingUploader, m_scene, false);
+    m_textureCount = m_sceneVk.nbTextures();
     m_stagingUploader.cmdUploadAppended(cmd);
     m_app->submitAndWaitTempCmdBuffer(cmd);
 
@@ -240,20 +240,10 @@ public:
     m_sceneRtx.destroyScratchBuffers();
   }
 
-  void createRaytraceDescriptorLayout() override
+  void updateTextures() override
   {
-    RtBase::createRaytraceDescriptorLayout();
-
-    nvvk::DescriptorBindings bindings;
-    bindings.addBinding(shaderio::BindingPoints::eTextures, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-                        m_sceneVk.nbTextures(), VK_SHADER_STAGE_ALL);
-    NVVK_CHECK(m_textureDescPack.init(bindings, m_app->getDevice()));
-    NVVK_DBG_NAME(m_textureDescPack.getLayout());
-    NVVK_DBG_NAME(m_textureDescPack.getPool());
-    NVVK_DBG_NAME(m_textureDescPack.getSet(0));
-
     nvvk::WriteSetContainer write{};
-    write.append(m_textureDescPack.makeWrite(shaderio::BindingPoints::eTextures), m_sceneVk.textures().data());
+    write.append(m_descPack.makeWrite(shaderio::BindingPoints::eTextures, 0, 0, m_textureCount), m_sceneVk.textures().data());
     vkUpdateDescriptorSets(m_app->getDevice(), write.size(), write.data(), 0, nullptr);
   }
 
@@ -265,7 +255,7 @@ public:
 
     const VkPushConstantRange pushConstant{VK_SHADER_STAGE_ALL, 0, sizeof(shaderio::TutoPushConstant)};
 
-    std::array<VkDescriptorSetLayout, 2> layouts = {{m_textureDescPack.getLayout(), m_rtDescPack.getLayout()}};
+    std::array<VkDescriptorSetLayout, 2> layouts = {{m_descPack.getLayout(), m_rtDescPack.getLayout()}};
     VkPipelineLayoutCreateInfo           pipelineLayoutCreateInfo{
         .sType                  = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
         .setLayoutCount         = uint32_t(layouts.size()),
@@ -307,7 +297,7 @@ public:
                                                           .layout     = m_rtPipelineLayout,
                                                           .firstSet   = 0,
                                                           .descriptorSetCount = 1,
-                                                          .pDescriptorSets    = m_textureDescPack.getSetPtr()};
+                                                          .pDescriptorSets    = m_descPack.getSetPtr()};
     vkCmdBindDescriptorSets2(cmd, &bindDescriptorSetsInfo);
 
     nvvk::WriteSetContainer write{};
@@ -368,8 +358,6 @@ private:
   nvvkgltf::Scene    m_scene;
   nvvkgltf::SceneVk  m_sceneVk;
   nvvkgltf::SceneRtx m_sceneRtx;
-
-  nvvk::DescriptorPack m_textureDescPack;
 
   nvutils::ProfilerManager*  m_profilerManager{};
   nvutils::ProfilerTimeline* m_profilerTimeline{};
