@@ -107,6 +107,7 @@ public:
 
   void sampleDestroy() override
   {
+    m_textureDescPack.deinit();
     m_sceneRtx.deinit();
     m_sceneVk.deinit();
   }
@@ -187,7 +188,8 @@ public:
     m_sceneVk.init(&m_allocator, &m_samplerPool);
 
     VkCommandBuffer cmd = m_app->createTempCmdBuffer();
-    m_sceneVk.create(cmd, m_stagingUploader, m_scene);
+    // From https://github.com/nvpro-samples/vk_mini_samples/blob/c78df0c/samples/gltf_raytrace/gltf_raytrace.cpp#L423
+    m_sceneVk.create(cmd, m_stagingUploader, m_scene, false);
     m_stagingUploader.cmdUploadAppended(cmd);
     m_app->submitAndWaitTempCmdBuffer(cmd);
 
@@ -233,6 +235,25 @@ public:
     m_sceneRtx.destroyScratchBuffers();
   }
 
+  void createRaytraceDescriptorLayout() override
+  {
+    RtBase::createRaytraceDescriptorLayout();
+
+    // Adapted from https://github.com/nvpro-samples/vk_mini_samples/blob/c78df0c/samples/gltf_raytrace/gltf_raytrace.cpp#L501-L511
+    nvvk::DescriptorBindings bindings;
+    bindings.addBinding(shaderio::BindingPoints::eTextures, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, m_sceneVk.nbTextures(),
+                        VK_SHADER_STAGE_ALL);
+    NVVK_CHECK(m_textureDescPack.init(bindings, m_app->getDevice()));
+    NVVK_DBG_NAME(m_textureDescPack.getLayout());
+    NVVK_DBG_NAME(m_textureDescPack.getPool());
+    NVVK_DBG_NAME(m_textureDescPack.getSet(0));
+
+    // Adapted from https://github.com/nvpro-samples/vk_mini_samples/blob/c78df0c/samples/gltf_raytrace/gltf_raytrace.cpp#L576-L587
+    nvvk::WriteSetContainer write{};
+    write.append(m_textureDescPack.makeWrite(shaderio::BindingPoints::eTextures), m_sceneVk.textures().data());
+    vkUpdateDescriptorSets(m_app->getDevice(), write.size(), write.data(), 0, nullptr);
+  }
+
   void createRayTracingPipeline() override
   {
     destroyRayTracingPipeline();
@@ -241,7 +262,7 @@ public:
 
     const VkPushConstantRange pushConstant{VK_SHADER_STAGE_ALL, 0, sizeof(shaderio::TutoPushConstant)};
 
-    std::array<VkDescriptorSetLayout, 2> layouts = {{m_descPack.getLayout(), m_rtDescPack.getLayout()}};
+    std::array<VkDescriptorSetLayout, 2> layouts = {{m_textureDescPack.getLayout(), m_rtDescPack.getLayout()}};
     VkPipelineLayoutCreateInfo           pipelineLayoutCreateInfo{
         .sType                  = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
         .setLayoutCount         = uint32_t(layouts.size()),
@@ -283,7 +304,7 @@ public:
                                                           .layout     = m_rtPipelineLayout,
                                                           .firstSet   = 0,
                                                           .descriptorSetCount = 1,
-                                                          .pDescriptorSets    = m_descPack.getSetPtr()};
+                                                          .pDescriptorSets    = m_textureDescPack.getSetPtr()};
     vkCmdBindDescriptorSets2(cmd, &bindDescriptorSetsInfo);
 
     nvvk::WriteSetContainer write{};
@@ -343,6 +364,8 @@ private:
   nvvkgltf::SceneVk  m_sceneVk;
   nvvkgltf::SceneRtx m_sceneRtx;
 
+  nvvk::DescriptorPack m_textureDescPack;
+
   nvutils::ProfilerManager*  m_profilerManager{};
   nvutils::ProfilerTimeline* m_profilerTimeline{};
   nvvk::ProfilerGpuTimer     m_profilerGpuTimer;
@@ -367,6 +390,9 @@ int main(int argc, char** argv)
   VkPhysicalDeviceAccelerationStructureFeaturesKHR accelFeature{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR};
   VkPhysicalDeviceRayTracingPipelineFeaturesKHR rtPipelineFeature{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_TRACING_PIPELINE_FEATURES_KHR};
   VkPhysicalDeviceRayQueryFeaturesKHR rayqueryFeature{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR};
+  // From https://github.com/nvpro-samples/vk_mini_samples/blob/c78df0c/samples/gltf_raytrace/gltf_raytrace.cpp#L727-L728
+  VkPhysicalDeviceComputeShaderDerivativesFeaturesKHR computeDerivativesFeature{
+      VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_COMPUTE_SHADER_DERIVATIVES_FEATURES_KHR};
 
   nvvk::ContextInitInfo vkSetup{
       .instanceExtensions = {VK_EXT_DEBUG_UTILS_EXTENSION_NAME},
@@ -378,6 +404,7 @@ int main(int argc, char** argv)
               {VK_KHR_RAY_TRACING_PIPELINE_EXTENSION_NAME, &rtPipelineFeature},
               {VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME},
               {VK_KHR_RAY_QUERY_EXTENSION_NAME, &rayqueryFeature},
+              {VK_KHR_COMPUTE_SHADER_DERIVATIVES_EXTENSION_NAME, &computeDerivativesFeature},
           },
   };
 
