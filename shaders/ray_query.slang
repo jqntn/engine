@@ -175,6 +175,7 @@ struct HitState
   float3 shadowPos = float3(0);  // Shadow position
   float  offsetDistance = 0.0;
   float2 uv[2];
+  float4 color     = float4(1);
   float3 tangent   = float3(0);
   float3 bitangent = float3(0);
 };
@@ -239,6 +240,10 @@ HitState getHitState(const GltfRenderPrimitive mesh, float2 barycentricCoords, f
   // From https://github.com/nvpro-samples/vk_mini_samples/blob/c78df0c/samples/gltf_raytrace/shaders/gltf_pathtrace.slang#L155-L156
   hit.uv[0] = getInterpolatedVertexTexCoord0(mesh, indices, barycentrics);
   hit.uv[1] = getInterpolatedVertexTexCoord1(mesh, indices, barycentrics);
+
+  // Color
+  // From https://github.com/nvpro-samples/vk_mini_samples/blob/c78df0c/samples/gltf_raytrace/shaders/gltf_pathtrace.slang#L158-L159
+  hit.color = getInterpolatedVertexColor(mesh, indices, barycentrics);
 
   // Tangent - Bitangent
   // Adapted from https://github.com/nvpro-samples/vk_mini_samples/blob/c78df0c/samples/gltf_raytrace/shaders/gltf_pathtrace.slang#L162-L177
@@ -444,6 +449,9 @@ float3 pathTrace(RayDesc ray, inout uint seed)
     //-----------------------------------------------------------------------
     int               materialID = pushConst.gltfScene.renderNodes[payload.instanceIndex].materialID;
     GltfShadeMaterial material   = pushConst.gltfScene.materials[materialID];
+
+    // From https://github.com/nvpro-samples/vk_mini_samples/blob/c78df0c/samples/gltf_raytrace/shaders/gltf_pathtrace.slang#L388
+    material.pbrBaseColorFactor *= payload.hit.color;  // Modulate the base color with the vertex color
 
     PbrMaterial pbrMat = pbrMaterialFromGltf(material, payload.hit, pushConst.metallicRoughnessOverride.x,
                                              pushConst.metallicRoughnessOverride.y);
