@@ -56,10 +56,9 @@
 // Where Monte Carlo integration is used to approximate the integral over
 // the hemisphere of incoming light directions.
 
-// Tutorial headers (scene, geometry, lights)
+// Tutorial headers (scene, geometry)
 #include "third_party/vk_raytracing_tutorial_KHR/common/shaders/ray_common.h.slang"  // generatePrimaryRay (pulls INFINITE via nvshaders/constants)
 #include "third_party/vk_raytracing_tutorial_KHR/common/shaders/gltf_accessor.h.slang"
-#include "third_party/vk_raytracing_tutorial_KHR/common/shaders/light.h.slang"  // processLight() for punctual lights / sky sun
 
 // nvpro_core2 utilities kept minimal on purpose
 #include "nvshaders/bsdf_functions.h.slang"  // bsdfEvaluate, bsdfSample, DIRAC
@@ -139,33 +138,42 @@ PbrMaterial pbrMaterialFromGltf(GltfShadeMaterial material, HitState hit, bool i
 //-----------------------------------------------------------------------
 // LIGHT SAMPLING - Prepare direct light for NEE at a shading point
 //-----------------------------------------------------------------------
-// Uses common/shaders/light.h.slang::processLight() for sky override and
-// distance/cone attenuation, then samples a direction over the light's angular
-// size (soft shadows) and packs the result into DirectLight.
+// Uses nvshaders/light_contrib.h.slang::singleLightContribution() for attenuation
+// and soft shadows, then packs the result into DirectLight.
 void sampleDirectLight(GltfSceneInfo* sceneInfo, float3 worldPos, inout uint seed, out DirectLight directLight)
 {
-  // processLight takes GltfSceneInfo by value; sceneInfo is a device pointer
-  GltfPunctual punctual = processLight(sceneInfo[0], worldPos);
+  GltfPunctual punctual = sceneInfo.punctualLights[0];
 
-  directLight.distance = punctual.type == GltfLightType::eDirectional ? INFINITE : length(punctual.direction);
+  GltfLight light  = {};
+  light.type       = LightType::eLightTypeDirectional;
+  light.position   = punctual.position;
+  light.direction  = -normalize(punctual.direction);  // GltfPunctual points toward the light, GltfLight away from it
+  light.color      = punctual.color;
+  light.intensity  = punctual.intensity;
+  light.radius     = pushConst.lightRadius;
+  light.outerAngle = punctual.coneAngle;
+  if(punctual.type == GltfLightType::ePoint)
+    light.type = LightType::eLightTypePoint;
+  else if(punctual.type == GltfLightType::eSpot)
+    light.type = LightType::eLightTypeSpot;
 
-  // processLight already applied the attenuation, so any light is a directional one with an angular size from here
-  GltfLight light = {};
-  light.type      = LightType::eLightTypeDirectional;
-  light.direction = -normalize(punctual.direction);
-  light.color     = punctual.color;
-  light.intensity = punctual.intensity;
+  // Sky override: replace punctual light with sun parameters
   if(sceneInfo.useSky == 1)
+  {
+    light.type                  = LightType::eLightTypeDirectional;
+    light.direction             = -normalize(sceneInfo.skySimpleParam.sunDirection);
+    light.color                 = sceneInfo.skySimpleParam.sunColor;
+    light.intensity             = sceneInfo.skySimpleParam.sunIntensity;
     light.angularSizeOrInvRange = sceneInfo.skySimpleParam.angularSizeOfLight;
-  else if(punctual.type != GltfLightType::eDirectional)
-    light.angularSizeOrInvRange = 2.0f * atan(pushConst.lightRadius / directLight.distance);
+  }
 
   // Adapted from https://github.com/nvpro-samples/vk_gltf_renderer/blob/7d31471/shaders/pathtrace_functions.h.slang#L843-L851
   LightContrib contrib  = singleLightContribution(light, worldPos, -light.direction, float2(rand(seed), rand(seed)));
   directLight.direction = -contrib.incidentVector;
-  // Tutorial uses a single known light (not stochastic light selection), so treat as delta
-  directLight.pdf             = DIRAC;
+  directLight.distance  = contrib.distance;
   directLight.radianceOverPdf = contrib.intensity;
+  // Tutorial uses a single known light (not stochastic light selection), so treat as delta
+  directLight.pdf = DIRAC;
 }
 
 //-----------------------------------------------------------------------
@@ -573,7 +581,7 @@ float3 pathTrace(RayDesc ray, inout uint seed)
     //-----------------------------------------------------------------------
     // STEP 4: NEXT EVENT ESTIMATION (NEE) — direct lighting toward the light
     //-----------------------------------------------------------------------
-    // Sample the scene punctual light (or sky sun via processLight).
+    // Sample the scene punctual light (or sky sun).
     DirectLight directLight;
     sampleDirectLight(sceneInfo, payload.hit.pos, seed, directLight);
 
