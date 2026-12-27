@@ -1,0 +1,9 @@
+Model Information:
+* title:	Avocado
+* source:	https://github.com/KhronosGroup/glTF-Sample-Assets/tree/0b4f3a5862f3037c7092206e75c6f2a31a504ca5/Models/Avocado
+* author:	Microsoft
+
+Model License:
+* license type:	CC0-1.0 (https://creativecommons.org/publicdomain/zero/1.0/legalcode)
+
+Changes: scaled up 40 times.
