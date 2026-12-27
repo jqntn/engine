@@ -20,7 +20,7 @@
 #pragma once
 
 
-#include "common/io_gltf.h"
+#include "third_party/vk_raytracing_tutorial_KHR/common/io_gltf.h"
 #include "nvshaders/gltf_scene_io.h.slang"
 
 NAMESPACE_SHADERIO_BEGIN()

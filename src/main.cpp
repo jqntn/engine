@@ -36,7 +36,7 @@
 #include "_autogen/tonemapper.slang.h"
 #include "_autogen/ray_query.slang.h"
 
-#include "common/rt_base.hpp"
+#include "third_party/vk_raytracing_tutorial_KHR/common/rt_base.hpp"
 #undef TINYGLTF_IMPLEMENTATION
 
 #include <GLFW/glfw3.h>

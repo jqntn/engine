@@ -55,9 +55,9 @@
 // the hemisphere of incoming light directions.
 
 // Tutorial headers (scene, geometry, lights)
-#include "common/shaders/ray_common.h.slang"   // generatePrimaryRay (pulls INFINITE via nvshaders/constants)
-#include "common/shaders/gltf_accessor.h.slang"
-#include "common/shaders/light.h.slang"        // processLight() for punctual lights / sky sun
+#include "third_party/vk_raytracing_tutorial_KHR/common/shaders/ray_common.h.slang"   // generatePrimaryRay (pulls INFINITE via nvshaders/constants)
+#include "third_party/vk_raytracing_tutorial_KHR/common/shaders/gltf_accessor.h.slang"
+#include "third_party/vk_raytracing_tutorial_KHR/common/shaders/light.h.slang"        // processLight() for punctual lights / sky sun
 
 // nvpro_core2 utilities kept minimal on purpose
 #include "nvshaders/bsdf_functions.h.slang"    // bsdfEvaluateSimple, bsdfSampleSimple, DIRAC

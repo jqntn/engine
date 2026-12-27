@@ -18,7 +18,7 @@ set(NVPRO_CORE2_OUTPUT_DIR ${CMAKE_BINARY_DIR})
 set(NVPRO_CORE2_DOWNLOAD_DIR ${CMAKE_BINARY_DIR}/_downloaded_resources)
 include(${nvpro_core2_SOURCE_DIR}/cmake/Setup.cmake)
 
-add_subdirectory(common)
+add_subdirectory(third_party/vk_raytracing_tutorial_KHR/common)
 
 set(SOURCE_FILES
   src/main.cpp
@@ -40,7 +40,7 @@ compile_slang("${SHADER_FILES}" "${CMAKE_BINARY_DIR}/_autogen"
 
 add_executable(engine ${SOURCE_FILES} ${SHADER_FILES} ${SHADER_HEADERS})
 set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT engine)
-target_include_directories(engine PRIVATE ${CMAKE_BINARY_DIR})
+target_include_directories(engine PRIVATE ${CMAKE_SOURCE_DIR}/third_party/vk_raytracing_tutorial_KHR ${CMAKE_BINARY_DIR})
 target_link_libraries(engine PRIVATE
   nvpro2::nvapp
   nvpro2::nvgui
@@ -60,8 +60,8 @@ copy_to_runtime_and_install(engine
   LOCAL_DIRS ${CMAKE_SOURCE_DIR}/shaders
   AUTO
 )
-install(DIRECTORY common/shaders DESTINATION common)
-install(FILES common/io_gltf.h DESTINATION common)
+install(DIRECTORY third_party/vk_raytracing_tutorial_KHR/common/shaders DESTINATION third_party/vk_raytracing_tutorial_KHR/common)
+install(FILES third_party/vk_raytracing_tutorial_KHR/common/io_gltf.h DESTINATION third_party/vk_raytracing_tutorial_KHR/common)
 install(DIRECTORY vk_gltf_renderer DESTINATION .)
 
 install(FILES LICENSE LICENSE-Apache-2.0 DESTINATION .)
