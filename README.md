@@ -13,6 +13,12 @@ cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ```
 
+To package a standalone copy in `build/_install`:
+
+```sh
+cmake --install build
+```
+
 ## Upstream
 
 Started from [16_ray_query](https://github.com/nvpro-samples/vk_raytracing_tutorial_KHR/tree/952a1a8e8b85f25781db7014d4d2bda124435e79/raytrace_tutorial/16_ray_query) in NVIDIA's `vk_raytracing_tutorial_KHR` at commit `952a1a8`:
