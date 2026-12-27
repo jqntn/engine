@@ -175,14 +175,15 @@ public:
     }
     tinygltf::Model model = std::move(m_scene.getModel());
 
-    addMesh(model, nvutils::createCube(), glm::scale(glm::mat4(1), glm::vec3(10.0f, 0.01f, 10.0f)), 1);
-    addMesh(model, nvutils::createSphereUv(10, 10),
-            glm::scale(glm::translate(glm::mat4(1), glm::vec3(1.5f, 0.5f, 0.0f)), glm::vec3(0.1f, 0.1f, 0.1f)), 2);
+    const int floorMaterial  = static_cast<int>(model.materials.size());
+    const int sphereMaterial = floorMaterial + 1;
+    model.materials.resize(model.materials.size() + 2);
+    setMaterial(model.materials[floorMaterial], {0.8, 0.8, 0.8, 1.0}, 0.5, 0.05);
+    setMaterial(model.materials[sphereMaterial], {0.8, 0.2, 0.2, 1.0}, 0.05, 0.95);
 
-    model.materials.resize(3);
-    setMaterial(model.materials[0], {0.8, 1.0, 0.6, 1.0}, 0.5, 0.5);
-    setMaterial(model.materials[1], {0.8, 0.8, 0.8, 1.0}, 0.5, 0.05);
-    setMaterial(model.materials[2], {0.8, 0.2, 0.2, 1.0}, 0.05, 0.95);
+    addMesh(model, nvutils::createCube(), glm::scale(glm::mat4(1), glm::vec3(10.0f, 0.01f, 10.0f)), floorMaterial);
+    addMesh(model, nvutils::createSphereUv(10, 10),
+            glm::scale(glm::translate(glm::mat4(1), glm::vec3(1.5f, 0.5f, 0.0f)), glm::vec3(0.1f, 0.1f, 0.1f)), sphereMaterial);
 
     m_scene.takeModel(std::move(model));
     m_sceneVk.init(&m_allocator, &m_samplerPool);
