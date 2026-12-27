@@ -305,8 +305,6 @@ int main(int argc, char** argv)
   nvutils::ParameterParser   cli(nvutils::getExecutablePath().stem().string());
   nvutils::ParameterRegistry reg;
   reg.add({"headless", "Run in headless mode"}, &appInfo.headless, true);
-  cli.add(reg);
-  cli.parse(argc, argv);
 
   // Setting up the Vulkan context, instance and device extensions
   VkPhysicalDeviceShaderObjectFeaturesEXT shaderObjectFeatures{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_OBJECT_FEATURES_EXT};
@@ -328,6 +326,12 @@ int main(int argc, char** argv)
               {VK_KHR_RAY_QUERY_EXTENSION_NAME, &rayqueryFeature},  // Enable ray queries in compute shaders
           },
   };
+
+  reg.add({"validation"}, &vkSetup.enableValidationLayers);
+  reg.add({"verbose"}, &vkSetup.verbose);
+  reg.add({"forcedevice"}, &vkSetup.forceGPU);
+  cli.add(reg);
+  cli.parse(argc, argv);
 
   if(!appInfo.headless)
   {
