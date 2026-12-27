@@ -156,9 +156,9 @@ public:
     model.scenes[std::max(model.defaultScene, 0)].nodes.push_back(static_cast<int>(model.nodes.size()) - 1);
   }
 
-  static void addMaterial(tinygltf::Model& model, const std::vector<double>& baseColor, double metallic, double roughness)
+  static void setMaterial(tinygltf::Material& material, const std::vector<double>& baseColor, double metallic, double roughness)
   {
-    tinygltf::PbrMetallicRoughness& pbr = model.materials.emplace_back().pbrMetallicRoughness;
+    tinygltf::PbrMetallicRoughness& pbr = material.pbrMetallicRoughness;
     pbr.baseColorFactor                 = baseColor;
     pbr.metallicFactor                  = metallic;
     pbr.roughnessFactor                 = roughness;
@@ -178,10 +178,10 @@ public:
     addMesh(model, nvutils::createSphereUv(10, 10),
             glm::scale(glm::translate(glm::mat4(1), glm::vec3(1.5f, 0.5f, 0.0f)), glm::vec3(0.1f, 0.1f, 0.1f)), 2);
 
-    model.materials.clear();
-    addMaterial(model, {0.8, 1.0, 0.6, 1.0}, 0.5, 0.5);
-    addMaterial(model, {0.8, 0.8, 0.8, 1.0}, 0.5, 0.05);
-    addMaterial(model, {0.8, 0.2, 0.2, 1.0}, 0.05, 0.95);
+    model.materials.resize(3);
+    setMaterial(model.materials[0], {0.8, 1.0, 0.6, 1.0}, 0.5, 0.5);
+    setMaterial(model.materials[1], {0.8, 0.8, 0.8, 1.0}, 0.5, 0.05);
+    setMaterial(model.materials[2], {0.8, 0.2, 0.2, 1.0}, 0.05, 0.95);
 
     m_scene.takeModel(std::move(model));
     m_sceneVk.init(&m_allocator, &m_samplerPool);
