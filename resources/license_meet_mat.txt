@@ -9,3 +9,5 @@ Model License:
 
 If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
 This work is based on "Meet MAT" (https://sketchfab.com/3d-models/meet-mat-6d467069570e48c99a5fd5e6db53561b) by Adobe substance 3D (https://sketchfab.com/substance3D) licensed under CC-BY-NC-4.0 (http://creativecommons.org/licenses/by-nc/4.0/)
+
+Changes: material set to the 16_ray_query tutorial color (base color 0.8 1.0 0.6, metallic 0.5, roughness 0.5).
