@@ -156,6 +156,8 @@ void sampleDirectLight(GltfSceneInfo* sceneInfo, float3 worldPos, inout uint see
     light.type = LightType::eLightTypePoint;
   else if(punctual.type == GltfLightType::eSpot)
     light.type = LightType::eLightTypeSpot;
+  else
+    light.angularSizeOrInvRange = pushConst.lightAngularSize;
 
   // Sky override: replace punctual light with sun parameters
   if(sceneInfo.useSky == 1)

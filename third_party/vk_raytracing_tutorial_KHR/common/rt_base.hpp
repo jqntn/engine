@@ -322,7 +322,12 @@ public:
             modified |= PE::SliderAngle("Cone Angle", &sceneInfo.punctualLights[0].coneAngle, 0.f, 90.f, "%.2f",
                                         ImGuiSliderFlags_None, "Cone angle of the spot light");
           }
-          if(sceneInfo.punctualLights[0].type != shaderio::GltfLightType::eDirectional)
+          if(sceneInfo.punctualLights[0].type == shaderio::GltfLightType::eDirectional)
+          {
+            modified |= PE::SliderAngle("Angular Size", &m_pushValues.lightAngularSize, 0.f, 20.f, "%.2f",
+                                        ImGuiSliderFlags_None, "Angular size of the light, 0 for hard shadows");
+          }
+          else
           {
             modified |= PE::SliderFloat("Light Radius", &m_pushValues.lightRadius, 0.0f, 2.0f, "%.2f",
                                         ImGuiSliderFlags_None, "Radius of the light, 0 for hard shadows");

@@ -41,13 +41,14 @@ enum BindingPoints
 struct TutoPushConstant
 {
   float3x3       normalMatrix;
-  int            instanceIndex;              // Instance index for the current draw call
-  GltfSceneInfo* sceneInfoAddress;           // Address of the scene information buffer
-  float2         metallicRoughnessOverride;  // Metallic and roughness override values
-  float          lightRadius = 1.0f;         // Area light radius
-  uint32_t       maxDepth    = 3;            // Max ray depth
-  uint32_t       frame       = 0;            // Current frame index
-  int            maxSamples  = 1;            // Samples per pixel per frame
+  int            instanceIndex;                // Instance index for the current draw call
+  GltfSceneInfo* sceneInfoAddress;             // Address of the scene information buffer
+  float2         metallicRoughnessOverride;    // Metallic and roughness override values
+  float          lightRadius      = 1.0f;      // Point and spot light radius
+  float          lightAngularSize = 0.00925f;  // Directional light angular size in radians (0.53 degrees)
+  uint32_t       maxDepth         = 3;         // Max ray depth
+  uint32_t       frame            = 0;         // Current frame index
+  int            maxSamples       = 1;         // Samples per pixel per frame
   GltfScene*     gltfScene;
 };
 
