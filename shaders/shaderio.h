@@ -47,6 +47,7 @@ struct TutoPushConstant
   float          lightRadius = 1.0f;         // Area light radius
   uint32_t       maxDepth    = 3;            // Max ray depth
   uint32_t       frame       = 0;            // Current frame index
+  int            maxSamples  = 1;            // Samples per pixel per frame
   GltfScene*     gltfScene;
 };
 

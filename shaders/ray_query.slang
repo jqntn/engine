@@ -730,8 +730,13 @@ void main(uint3 threadIdx: SV_DispatchThreadID)
   uint seed = xxhash32(uint3(uint2(launchID.xy), pushConst.frame));
 
   // Sample the pixel using Monte Carlo path tracing
+  // From https://github.com/nvpro-samples/vk_mini_samples/blob/c78df0c/samples/gltf_raytrace/shaders/gltf_pathtrace.slang#L541-L547
   float3 pixel_color = float3(0.0F, 0.0F, 0.0F);
-  pixel_color += samplePixel(seed, launchID, launchSize);  // Single sample per frame
+  for(int s = 0; s < pushConst.maxSamples; s++)
+  {
+    pixel_color += samplePixel(seed, launchID, launchSize);
+  }
+  pixel_color /= pushConst.maxSamples;
 
   bool first_frame = (pushConst.frame == 0);
 
