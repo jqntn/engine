@@ -63,7 +63,7 @@
 // nvpro_core2 utilities kept minimal on purpose
 #include "nvshaders/bsdf_functions.h.slang"  // bsdfEvaluateAll, bsdfSample
 #include "nvshaders/gltf_vertex_access.h.slang"
-#include "nvshaders/light_contrib.h.slang"  // singleLightContribution
+#include "nvshaders/light_contrib.h.slang"
 #include "nvshaders/pbr_material_eval.h.slang"
 #include "nvshaders/random.h.slang"         // rand(), xxhash32
 #include "nvshaders/sky_functions.h.slang"  // evalSimpleSky, evalPhysicalSky, samplePhysicalSky, samplePhysicalSkyPDF
@@ -195,7 +195,6 @@ void sampleDirectLight(GltfSceneInfo* sceneInfo, float3 worldPos, inout uint see
   else
     light.angularSizeOrInvRange = pushConst.lightAngularSize;
 
-  // Pick one of the glTF lights if the scene has any
   float     selectionPdf = 1.0F;
   const int numPunctual  = pushConst.gltfScene.numLights;
   if(sceneInfo.useSky == SkyType::eNoSky && numPunctual > 0)
