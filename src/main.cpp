@@ -219,7 +219,8 @@ public:
 
     m_cameraManip->setCamera(
         {{-1.8179423, 1.0988777, 2.4955902}, {0.15707326, 0.9963042, 0.089965165}, {0, 1, 0}, {60}, {0.01, 100}});
-    m_sceneResource.sceneInfo.useSky = m_scene.getRenderLights().empty();
+    m_sceneResource.sceneInfo.useSky =
+        m_scene.getRenderLights().empty() ? shaderio::SkyType::ePhysicalSky : shaderio::SkyType::eNoSky;
 
     m_sceneResource.sceneInfo.punctualLights[0].position  = {2.0f, 4.0f, 4.0f};
     m_sceneResource.sceneInfo.punctualLights[0].direction = {.7f, 1.0f, 1.0f};

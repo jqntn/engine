@@ -66,7 +66,7 @@
 #include "nvshaders/light_contrib.h.slang"  // singleLightContribution
 #include "nvshaders/pbr_material_eval.h.slang"
 #include "nvshaders/random.h.slang"         // rand(), xxhash32
-#include "nvshaders/sky_functions.h.slang"  // evalPhysicalSky, samplePhysicalSky, samplePhysicalSkyPDF
+#include "nvshaders/sky_functions.h.slang"  // evalSimpleSky, evalPhysicalSky, samplePhysicalSky, samplePhysicalSkyPDF
 
 #include "ray_offset.h.slang"
 #include "shaderio.h"
@@ -103,7 +103,7 @@ static const float RR_PCONT_CAP   = 0.95f;   // Cap on continuation probability
 //
 // - direction:        unit vector from the shading point toward the light (ω_i)
 // - radianceOverPdf:  light radiance L_i already divided by the light-sampling PDF
-//                     (for a directional light, this is simply color * intensity)
+//                     (for a directional/sun light, this is simply color * intensity)
 // - distance:         ray parameter to the light (INFINITE for directional lights)
 struct DirectLight
 {
@@ -168,7 +168,7 @@ float computeEnvHitMisWeight(float lastSamplePdf, float envPdf)
 void sampleDirectLight(GltfSceneInfo* sceneInfo, float3 worldPos, inout uint seed, out DirectLight directLight)
 {
   // Adapted from https://github.com/nvpro-samples/vk_gltf_renderer/blob/67dc673/shaders/pathtrace_functions.h.slang#L409-L414
-  if(sceneInfo.useSky == 1)
+  if(sceneInfo.useSky == SkyType::ePhysicalSky)
   {
     SkySamplingResult skySample = sampleSky(sceneInfo.skyPhysicalParam, float2(rand(seed), rand(seed)));
     directLight.direction       = skySample.direction;
@@ -198,12 +198,22 @@ void sampleDirectLight(GltfSceneInfo* sceneInfo, float3 worldPos, inout uint see
   // Pick one of the glTF lights if the scene has any
   float     selectionPdf = 1.0F;
   const int numPunctual  = pushConst.gltfScene.numLights;
-  if(numPunctual > 0)
+  if(sceneInfo.useSky == SkyType::eNoSky && numPunctual > 0)
   {
     int lightIndex  = min(int(rand(seed) * numPunctual), numPunctual - 1);
     light           = pushConst.gltfScene.lights[lightIndex];
     light.direction = normalize(light.direction);
     selectionPdf    = 1.0F / numPunctual;
+  }
+
+  // Sky override: replace punctual light with sun parameters
+  if(sceneInfo.useSky == SkyType::eSimpleSky)
+  {
+    light.type                  = LightType::eLightTypeDirectional;
+    light.direction             = -normalize(sceneInfo.skySimpleParam.sunDirection);
+    light.color                 = sceneInfo.skySimpleParam.sunColor;
+    light.intensity             = sceneInfo.skySimpleParam.sunIntensity;
+    light.angularSizeOrInvRange = sceneInfo.skySimpleParam.angularSizeOfLight;
   }
 
   // Adapted from https://github.com/nvpro-samples/vk_gltf_renderer/blob/7d31471/shaders/pathtrace_functions.h.slang#L838-L851
@@ -556,9 +566,13 @@ float3 pathTrace(RayDesc ray, inout uint seed)
     if(payload.hitT == INFINITE)
     {
       float3 envColor;
-      if(sceneInfo.useSky == 1)
+      if(sceneInfo.useSky == SkyType::eSimpleSky)
       {
         // Sample procedural sky (sun + gradient atmosphere)
+        envColor = evalSimpleSky(sceneInfo.skySimpleParam, ray.Direction);
+      }
+      else if(sceneInfo.useSky == SkyType::ePhysicalSky)
+      {
         // Adapted from https://github.com/nvpro-samples/vk_gltf_renderer/blob/67dc673/shaders/gltf_pathtrace.slang#L145-L153
         envColor     = evalPhysicalSky(sceneInfo.skyPhysicalParam, ray.Direction);
         float envPdf = sampleSkyPDF(sceneInfo.skyPhysicalParam, ray.Direction);
@@ -603,7 +617,7 @@ float3 pathTrace(RayDesc ray, inout uint seed)
     //-----------------------------------------------------------------------
     // STEP 4: NEXT EVENT ESTIMATION (NEE) — direct lighting toward the light
     //-----------------------------------------------------------------------
-    // Sample the scene punctual light (or sky).
+    // Sample the scene punctual light (or sky sun).
     DirectLight directLight;
     sampleDirectLight(sceneInfo, payload.hit.pos, seed, directLight);
 

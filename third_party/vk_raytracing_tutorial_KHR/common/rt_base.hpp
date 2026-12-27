@@ -286,8 +286,17 @@ public:
       if(ImGui::CollapsingHeader("Lighting"))
       {
         shaderio::GltfSceneInfo& sceneInfo = m_sceneResource.sceneInfo;
-        modified |= ImGui::Checkbox("Use Sky", (bool*)&sceneInfo.useSky);
-        if(sceneInfo.useSky)
+        if(PE::begin())
+        {
+          modified |= PE::Combo("Sky", &sceneInfo.useSky, "None\0Simple\0Physical\0");
+          PE::end();
+        }
+        if(sceneInfo.useSky == shaderio::SkyType::eSimpleSky)
+        {
+          modified |= nvgui::skySimpleParametersUI(sceneInfo.skySimpleParam);
+          sceneInfo.skySimpleParam.lightRadiance = sceneInfo.skySimpleParam.sunColor * sceneInfo.skySimpleParam.sunIntensity;
+        }
+        else if(sceneInfo.useSky == shaderio::SkyType::ePhysicalSky)
         {
           modified |= nvgui::skyPhysicalParameterUI(sceneInfo.skyPhysicalParam);
         }
