@@ -61,7 +61,7 @@
 #include "third_party/vk_raytracing_tutorial_KHR/common/shaders/gltf_accessor.h.slang"
 
 // nvpro_core2 utilities kept minimal on purpose
-#include "nvshaders/bsdf_functions.h.slang"  // bsdfEvaluate, bsdfSample
+#include "nvshaders/bsdf_functions.h.slang"  // bsdfEvaluateAll, bsdfSample
 #include "nvshaders/gltf_vertex_access.h.slang"
 #include "nvshaders/light_contrib.h.slang"  // singleLightContribution
 #include "nvshaders/pbr_material_eval.h.slang"
@@ -589,7 +589,7 @@ float3 pathTrace(RayDesc ray, inout uint seed)
       evalData.k1 = -ray.Direction;
       evalData.k2 = directLight.direction;
       evalData.xi = float3(rand(seed), rand(seed), rand(seed));
-      bsdfEvaluate(evalData, pbrMat);
+      bsdfEvaluateAll(evalData, pbrMat, DIRAC);
 
       // Monte Carlo estimator for direct lighting:
       //   L_direct += throughput * (Li / pdf_light) * f(ω_i, ω_o)
