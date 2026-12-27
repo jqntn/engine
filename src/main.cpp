@@ -50,8 +50,9 @@
 class Rt16RayQuery : public RtBase
 {
 public:
-  explicit Rt16RayQuery(nvutils::ProfilerManager* profilerManager)
-      : m_profilerManager(profilerManager)
+  Rt16RayQuery(nvutils::ProfilerManager* profilerManager, const std::filesystem::path& modelFilename)
+      : m_modelFilename(modelFilename)
+      , m_profilerManager(profilerManager)
   {
     m_slangCapabilities = {"spvRayQueryKHR"};
   }
@@ -169,8 +170,9 @@ public:
   {
     SCOPED_TIMER(__FUNCTION__);
 
-    if(!m_scene.load(nvutils::findFile("meet_mat.glb", nvsamples::getResourcesDirs())))
+    if(!m_scene.load(nvutils::findFile(m_modelFilename, nvsamples::getResourcesDirs())))
     {
+      m_scene.getModel() = {};
       m_scene.getModel().scenes.emplace_back();
     }
     tinygltf::Model model = std::move(m_scene.getModel());
@@ -358,6 +360,8 @@ public:
 private:
   uint32_t m_maxFrames = 200;
 
+  std::filesystem::path m_modelFilename;
+
   nvvkgltf::Scene    m_scene;
   nvvkgltf::SceneVk  m_sceneVk;
   nvvkgltf::SceneRtx m_sceneRtx;
@@ -382,6 +386,9 @@ int main(int argc, char** argv)
   nvutils::ParameterParser   cli(nvutils::getExecutablePath().stem().string());
   nvutils::ParameterRegistry reg;
   reg.add({"headless", "Run in headless mode"}, &appInfo.headless, true);
+
+  std::filesystem::path modelFilename = "meet_mat.glb";
+  reg.add({"model", "glTF model to load"}, {".gltf", ".glb"}, &modelFilename);
 
   VkPhysicalDeviceShaderObjectFeaturesEXT shaderObjectFeatures{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_OBJECT_FEATURES_EXT};
 
@@ -409,7 +416,7 @@ int main(int argc, char** argv)
   reg.add({"verbose"}, &vkSetup.verbose);
   reg.add({"forcedevice"}, &vkSetup.forceGPU);
   cli.add(reg);
-  cli.parse(argc, argv);
+  cli.parse(argc, argv, true, std::filesystem::current_path());
 
   if(!appInfo.headless)
   {
@@ -453,7 +460,7 @@ int main(int argc, char** argv)
     glfwShowWindow(application.getWindowHandle());
   }
 
-  auto tutorial    = std::make_shared<Rt16RayQuery>(&profilerManager);
+  auto tutorial    = std::make_shared<Rt16RayQuery>(&profilerManager, modelFilename);
   auto elemCamera  = std::make_shared<nvapp::ElementCamera>();
   auto windowTitle = std::make_shared<nvapp::ElementDefaultWindowTitle>();
   auto windowMenu  = std::make_shared<nvapp::ElementDefaultMenu>();
