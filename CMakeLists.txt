@@ -55,10 +55,12 @@ target_link_libraries(engine PRIVATE
 add_project_definitions(engine)
 copy_to_runtime_and_install(engine
   FILES ${Slang_GLSLANG}
-  DIRECTORIES ${CMAKE_SOURCE_DIR}/common ${CMAKE_SOURCE_DIR}/resources ${NVSHADERS_DIR}/nvshaders
+  DIRECTORIES ${CMAKE_SOURCE_DIR}/resources ${NVSHADERS_DIR}/nvshaders
   LOCAL_DIRS ${CMAKE_SOURCE_DIR}/shaders
   AUTO
 )
+install(DIRECTORY common/shaders DESTINATION common)
+install(FILES common/io_gltf.h DESTINATION common)
 
 install(FILES LICENSE LICENSE-Apache-2.0 DESTINATION .)
 install(DIRECTORY ${nvpro_core2_SOURCE_DIR}/PACKAGE-LICENSES DESTINATION .)
