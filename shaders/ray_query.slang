@@ -189,19 +189,6 @@ void sampleDirectLight(GltfSceneInfo* sceneInfo, float3 worldPos, inout uint see
   directLight.pdf = DIRAC;
 }
 
-//-----------------------------------------------------------------------
-// ENVIRONMENT MIS - Balance BSDF hits against environment map / sky hits
-//-----------------------------------------------------------------------
-// When a path eventually escapes to the sky, it may have been sampled twice:
-// once via NEE toward the sun and once via a BSDF bounce that lands on the environment.
-// This weight reduces double counting (see vk_gltf_renderer computeEnvHitMisWeight).
-float computeEnvHitMisWeight(float lastSamplePdf, float envPdf)
-{
-  if(lastSamplePdf == DIRAC)
-    return 1.0f;
-  return lastSamplePdf / (lastSamplePdf + envPdf);
-}
-
 // Hit state information - processed intersection data ready for shading
 struct HitState
 {
@@ -526,11 +513,10 @@ float3 pathTrace(RayDesc ray, inout uint seed)
   HitPayload     payload;
 
   // Path tracing state (see vk_gltf_renderer PathTracerState)
-  float3 radiance      = float3(0.0F, 0.0F, 0.0F);  // Accumulated radiance (final pixel color)
-  float3 throughput    = float3(1.0F, 1.0F, 1.0F);  // Path throughput (energy along the path)
-  float  lastSamplePdf = DIRAC;                     // PDF of last BSDF sample (for environment MIS)
-  int    surfaceDepth  = 0;                         // Number of surface bounces so far
-  bool   isInside      = false;
+  float3 radiance     = float3(0.0F, 0.0F, 0.0F);  // Accumulated radiance (final pixel color)
+  float3 throughput   = float3(1.0F, 1.0F, 1.0F);  // Path throughput (energy along the path)
+  int    surfaceDepth = 0;                         // Number of surface bounces so far
+  bool   isInside     = false;
 
   // Main path tracing loop — each iteration is one surface interaction
   while(surfaceDepth < pushConst.maxDepth)
@@ -556,11 +542,7 @@ float3 pathTrace(RayDesc ray, inout uint seed)
         envColor = sceneInfo.backgroundColor;
       }
 
-      // MIS: if we also reached the sky via a BSDF sample, down-weight to avoid double counting
-      // (approximate hemisphere PDF — evalSimpleSky does not expose a direction PDF)
-      const float envPdf    = M_1_PI * 0.5f;
-      float       misWeight = computeEnvHitMisWeight(lastSamplePdf, envPdf);
-      radiance += throughput * misWeight * envColor;
+      radiance += throughput * envColor;
       break;
     }
 
@@ -648,8 +630,7 @@ float3 pathTrace(RayDesc ray, inout uint seed)
       {
         // Update throughput with BSDF/PDF ratio (standard path tracing Monte Carlo weight)
         throughput *= sampleData.bsdf_over_pdf;
-        ray.Direction = sampleData.k2;   // Sampled outgoing direction (away from surface, into scene)
-        lastSamplePdf = sampleData.pdf;  // Remember PDF for environment MIS on a later miss
+        ray.Direction = sampleData.k2;  // Sampled outgoing direction (away from surface, into scene)
 
         // Offset next ray origin along geometric normal (avoids self-intersection)
         float3 offsetDir = dot(ray.Direction, payload.hit.geonrm) > 0.0f ? payload.hit.geonrm : -payload.hit.geonrm;
