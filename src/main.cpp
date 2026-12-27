@@ -91,7 +91,7 @@ public:
       ImGui::TextDisabled("%d FPS / %.3fms", static_cast<int>(ImGui::GetIO().Framerate), 1000.F / ImGui::GetIO().Framerate);
       const VkExtent2D& viewportSize = m_app->getViewportSize();
       ImGui::Text("Viewport Size: %d x %d", viewportSize.width, viewportSize.height);
-      ImGui::SeparatorText("16 Ray Query");
+      ImGui::SeparatorText("Path Tracer");
       if(PE::begin())
       {
         PE::DragInt("Max Frames", (int*)&m_maxFrames, 1, 1, 1000);
