@@ -626,11 +626,12 @@ float3 pathTrace(RayDesc ray, inout uint seed)
         ray.Direction = sampleData.k2;  // Sampled outgoing direction (away from surface, into scene)
 
         // Offset next ray origin along geometric normal (avoids self-intersection)
-        float3 offsetDir = dot(ray.Direction, payload.hit.geonrm) > 0.0f ? payload.hit.geonrm : -payload.hit.geonrm;
-        ray.Origin       = safeOffsetRay(payload.hit.pos, offsetDir, payload.hit.offsetDistance);
+        bool   isTransmission = (sampleData.event_type & BSDF_EVENT_TRANSMISSION) != 0;
+        float3 offsetDir      = isTransmission ? -payload.hit.geonrm : payload.hit.geonrm;
+        ray.Origin            = safeOffsetRay(payload.hit.pos, offsetDir, payload.hit.offsetDistance);
+        ray.TMin              = 0.0;
 
         // Adapted from https://github.com/nvpro-samples/vk_gltf_renderer/blob/7d31471/shaders/gltf_pathtrace.slang#L827-L845
-        bool isTransmission = (sampleData.event_type & BSDF_EVENT_TRANSMISSION) != 0;
         if(isTransmission && pbrMat.thickness > 0.0F)
           isInside = !isInside;
       }
