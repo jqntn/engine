@@ -29,7 +29,7 @@
 // Key Features:
 // - Unidirectional path tracing with importance sampling
 // - Full glTF BSDF (nvshaders/bsdf_functions.h.slang)
-// - Next Event Estimation (NEE)
+// - Next Event Estimation (NEE) with Multiple Importance Sampling (MIS)
 // - Multiple light types (directional, point, spot) with proper attenuation
 // - Procedural sky system with sun/atmosphere simulation
 // - Russian roulette path termination for unbiased rendering
@@ -66,7 +66,7 @@
 #include "nvshaders/light_contrib.h.slang"  // singleLightContribution
 #include "nvshaders/pbr_material_eval.h.slang"
 #include "nvshaders/random.h.slang"         // rand(), xxhash32
-#include "nvshaders/sky_functions.h.slang"  // evalSimpleSky
+#include "nvshaders/sky_functions.h.slang"  // evalPhysicalSky, samplePhysicalSky, samplePhysicalSkyPDF
 
 #include "ray_offset.h.slang"
 #include "shaderio.h"
@@ -103,13 +103,14 @@ static const float RR_PCONT_CAP   = 0.95f;   // Cap on continuation probability
 //
 // - direction:        unit vector from the shading point toward the light (ω_i)
 // - radianceOverPdf:  light radiance L_i already divided by the light-sampling PDF
-//                     (for a directional/sun light, this is simply color * intensity)
+//                     (for a directional light, this is simply color * intensity)
 // - distance:         ray parameter to the light (INFINITE for directional lights)
 struct DirectLight
 {
   float3 direction;        // Direction from surface point to the light
   float3 radianceOverPdf;  // Radiance over PDF (Li / pdf_light)
   float  distance;         // Distance to the light (INFINITE for directional)
+  float  pdf;
 };
 
 //-----------------------------------------------------------------------
@@ -133,6 +134,32 @@ PbrMaterial pbrMaterialFromGltf(GltfShadeMaterial material, HitState hit, bool i
   return pbrMat;
 }
 
+// Adapted from https://github.com/nvpro-samples/nvpro_core2/blob/ae972e7/nvshaders/sky_functions.h.slang#L554-L617
+SkySamplingResult sampleSky(SkyPhysicalParameters sky, float2 randVal)
+{
+  sky.sunDirection         = sky.sunDirection.xzy;
+  sky.yIsUp                = 0;
+  SkySamplingResult result = samplePhysicalSky(sky, randVal);
+  result.direction         = result.direction.xzy;
+  return result;
+}
+
+float sampleSkyPDF(SkyPhysicalParameters sky, float3 direction)
+{
+  sky.sunDirection = sky.sunDirection.xzy;
+  float pdf        = samplePhysicalSkyPDF(sky, direction.xzy);
+  return direction.y < 0.0F ? pdf - (1.0F - physicalSkySunProbability(sky)) * 0.5F * M_1_PI : pdf;
+}
+
+// Adapted from https://github.com/nvpro-samples/vk_gltf_renderer/blob/67dc673/shaders/pathtrace_functions.h.slang#L471-L480
+float computeEnvHitMisWeight(float lastSamplePdf, float envPdf)
+{
+  if(lastSamplePdf == DIRAC)
+    return 1.0f;
+
+  return lastSamplePdf / (lastSamplePdf + envPdf);
+}
+
 //-----------------------------------------------------------------------
 // LIGHT SAMPLING - Prepare direct light for NEE at a shading point
 //-----------------------------------------------------------------------
@@ -140,6 +167,17 @@ PbrMaterial pbrMaterialFromGltf(GltfShadeMaterial material, HitState hit, bool i
 // and soft shadows, then packs the result into DirectLight.
 void sampleDirectLight(GltfSceneInfo* sceneInfo, float3 worldPos, inout uint seed, out DirectLight directLight)
 {
+  // Adapted from https://github.com/nvpro-samples/vk_gltf_renderer/blob/67dc673/shaders/pathtrace_functions.h.slang#L409-L414
+  if(sceneInfo.useSky == 1)
+  {
+    SkySamplingResult skySample = sampleSky(sceneInfo.skyPhysicalParam, float2(rand(seed), rand(seed)));
+    directLight.direction       = skySample.direction;
+    directLight.radianceOverPdf = skySample.radiance / skySample.pdf;
+    directLight.distance        = INFINITE;
+    directLight.pdf             = skySample.pdf;
+    return;
+  }
+
   GltfPunctual punctual = sceneInfo.punctualLights[0];
 
   GltfLight light  = {};
@@ -160,7 +198,7 @@ void sampleDirectLight(GltfSceneInfo* sceneInfo, float3 worldPos, inout uint see
   // Pick one of the glTF lights if the scene has any
   float     selectionPdf = 1.0F;
   const int numPunctual  = pushConst.gltfScene.numLights;
-  if(sceneInfo.useSky == 0 && numPunctual > 0)
+  if(numPunctual > 0)
   {
     int lightIndex  = min(int(rand(seed) * numPunctual), numPunctual - 1);
     light           = pushConst.gltfScene.lights[lightIndex];
@@ -168,21 +206,12 @@ void sampleDirectLight(GltfSceneInfo* sceneInfo, float3 worldPos, inout uint see
     selectionPdf    = 1.0F / numPunctual;
   }
 
-  // Sky override: replace punctual light with sun parameters
-  if(sceneInfo.useSky == 1)
-  {
-    light.type                  = LightType::eLightTypeDirectional;
-    light.direction             = -normalize(sceneInfo.skySimpleParam.sunDirection);
-    light.color                 = sceneInfo.skySimpleParam.sunColor;
-    light.intensity             = sceneInfo.skySimpleParam.sunIntensity;
-    light.angularSizeOrInvRange = sceneInfo.skySimpleParam.angularSizeOfLight;
-  }
-
   // Adapted from https://github.com/nvpro-samples/vk_gltf_renderer/blob/7d31471/shaders/pathtrace_functions.h.slang#L838-L851
   LightContrib contrib  = singleLightContribution(light, worldPos, -light.direction, float2(rand(seed), rand(seed)));
   directLight.direction = -contrib.incidentVector;
   directLight.distance  = contrib.distance;
   directLight.radianceOverPdf = contrib.intensity / selectionPdf;
+  directLight.pdf             = DIRAC;
 }
 
 // Hit state information - processed intersection data ready for shading
@@ -507,10 +536,11 @@ float3 pathTrace(RayDesc ray, inout uint seed)
   HitPayload     payload;
 
   // Path tracing state (see vk_gltf_renderer PathTracerState)
-  float3 radiance     = float3(0.0F, 0.0F, 0.0F);  // Accumulated radiance (final pixel color)
-  float3 throughput   = float3(1.0F, 1.0F, 1.0F);  // Path throughput (energy along the path)
-  int    surfaceDepth = 0;                         // Number of surface bounces so far
-  bool   isInside     = false;
+  float3 radiance      = float3(0.0F, 0.0F, 0.0F);  // Accumulated radiance (final pixel color)
+  float3 throughput    = float3(1.0F, 1.0F, 1.0F);  // Path throughput (energy along the path)
+  float  lastSamplePdf = DIRAC;
+  int    surfaceDepth  = 0;  // Number of surface bounces so far
+  bool   isInside      = false;
 
   // Main path tracing loop — each iteration is one surface interaction
   while(surfaceDepth < pushConst.maxDepth)
@@ -529,7 +559,10 @@ float3 pathTrace(RayDesc ray, inout uint seed)
       if(sceneInfo.useSky == 1)
       {
         // Sample procedural sky (sun + gradient atmosphere)
-        envColor = evalSimpleSky(sceneInfo.skySimpleParam, ray.Direction);
+        // Adapted from https://github.com/nvpro-samples/vk_gltf_renderer/blob/67dc673/shaders/gltf_pathtrace.slang#L145-L153
+        envColor     = evalPhysicalSky(sceneInfo.skyPhysicalParam, ray.Direction);
+        float envPdf = sampleSkyPDF(sceneInfo.skyPhysicalParam, ray.Direction);
+        envColor *= computeEnvHitMisWeight(lastSamplePdf, envPdf);
       }
       else
       {
@@ -570,7 +603,7 @@ float3 pathTrace(RayDesc ray, inout uint seed)
     //-----------------------------------------------------------------------
     // STEP 4: NEXT EVENT ESTIMATION (NEE) — direct lighting toward the light
     //-----------------------------------------------------------------------
-    // Sample the scene punctual light (or sky sun).
+    // Sample the scene punctual light (or sky).
     DirectLight directLight;
     sampleDirectLight(sceneInfo, payload.hit.pos, seed, directLight);
 
@@ -589,10 +622,10 @@ float3 pathTrace(RayDesc ray, inout uint seed)
       evalData.k1 = -ray.Direction;
       evalData.k2 = directLight.direction;
       evalData.xi = float3(rand(seed), rand(seed), rand(seed));
-      bsdfEvaluateAll(evalData, pbrMat, DIRAC);
+      bsdfEvaluateAll(evalData, pbrMat, directLight.pdf);
 
       // Monte Carlo estimator for direct lighting:
-      //   L_direct += throughput * (Li / pdf_light) * f(ω_i, ω_o)
+      //   L_direct += throughput * (Li / pdf_light) * MIS * f(ω_i, ω_o)
       // bsdf_diffuse and bsdf_glossy already include cos(theta) (N·L)
       if(evalData.pdf > 0.0)
       {
@@ -624,6 +657,7 @@ float3 pathTrace(RayDesc ray, inout uint seed)
         // Update throughput with BSDF/PDF ratio (standard path tracing Monte Carlo weight)
         throughput *= sampleData.bsdf_over_pdf;
         ray.Direction = sampleData.k2;  // Sampled outgoing direction (away from surface, into scene)
+        lastSamplePdf = sampleData.pdf;
 
         // Offset next ray origin along geometric normal (avoids self-intersection)
         bool   isTransmission = (sampleData.event_type & BSDF_EVENT_TRANSMISSION) != 0;

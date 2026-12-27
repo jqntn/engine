@@ -122,6 +122,7 @@ struct GltfSceneInfo
   GltfMetallicRoughness* materials;          // Material properties for the instance
   GltfPunctual           punctualLights[2];  // Array of punctual lights in the scene (up to 2)
   SkySimpleParameters    skySimpleParam;     // Parameters for the sky rendering
+  SkyPhysicalParameters  skyPhysicalParam;
 };
 CHECK_STRUCT_ALIGNMENT(GltfSceneInfo)
 

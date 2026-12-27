@@ -289,8 +289,7 @@ public:
         modified |= ImGui::Checkbox("Use Sky", (bool*)&sceneInfo.useSky);
         if(sceneInfo.useSky)
         {
-          modified |= nvgui::skySimpleParametersUI(sceneInfo.skySimpleParam);
-          sceneInfo.skySimpleParam.lightRadiance = sceneInfo.skySimpleParam.sunColor * sceneInfo.skySimpleParam.sunIntensity;
+          modified |= nvgui::skyPhysicalParameterUI(sceneInfo.skyPhysicalParam);
         }
         else
         {
