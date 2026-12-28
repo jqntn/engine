@@ -17,7 +17,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-// Adapted from https://github.com/nvpro-samples/vk_raytracing_tutorial_KHR/blob/952a1a8/raytrace_tutorial/16_ray_query/shaders/ray_query.slang
+// Adapted from https://github.com/nvpro-samples/vk_raytracing_tutorial_KHR/blob/9665a33/raytrace_tutorial/16_ray_query/shaders/ray_query.slang
 
 // Monte Carlo Path Tracer using Vulkan Ray Query Extension
 //
