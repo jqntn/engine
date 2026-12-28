@@ -367,7 +367,7 @@ public:
   }
 
 private:
-  uint32_t m_maxFrames = 200;
+  uint32_t m_maxFrames = 500;
 
   std::filesystem::path m_modelFilename;
 
